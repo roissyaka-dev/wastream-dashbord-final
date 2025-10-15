@@ -1,0 +1,5 @@
+{
+  "name": "Wastream TV Dashboard",
+  "description": "A dynamic client dashboard for the Wastream TV video content sales platform, allowing users to view their sales, balance, and manage payment preferences.",
+  "requestFramePermissions": []
+}
