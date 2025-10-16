@@ -31,8 +31,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onNavigateToLogin }) => {
                         </p>
                         <div className="lg:hidden w-full max-w-md mx-auto mb-6">
                             <img
-                                src="https://images.pexels.com/photos/4240505/pexels-photo-4240505.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2"
-                                alt="Person holding a camera"
+                                src="/Gemini_Generated_Image_cwn53scwn53scwn5.png"
+                                alt="Image de la page d'accueil"
                                 className="w-full h-auto object-cover rounded-[20px] shadow-lg"
                             />
                         </div>
@@ -46,8 +46,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onNavigateToLogin }) => {
                     </div>
                     <div className="hidden lg:block lg:w-1/2 w-full max-w-md lg:max-w-none mt-8 lg:mt-0">
                         <img
-                            src="https://images.pexels.com/photos/4240505/pexels-photo-4240505.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=2"
-                            alt="Person holding a camera"
+                            src="/Gemini_Generated_Image_cwn53scwn53scwn5.png"
+                            alt="Image de la page d'accueil"
                             className="w-full h-auto object-cover rounded-[20px] shadow-lg"
                         />
                     </div>

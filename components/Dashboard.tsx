@@ -43,7 +43,7 @@ const NotificationBell: React.FC<{
     };
     
     return (
-        <div className="relative" ref={dropdownRef}>
+        <div className="static sm:relative" ref={dropdownRef}>
             <button onClick={handleToggle} className="relative p-2 text-gray-400 hover:text-white focus:outline-none">
                 <BellIcon className="h-6 w-6" />
                 {unreadCount > 0 && (
@@ -54,7 +54,7 @@ const NotificationBell: React.FC<{
                 )}
             </button>
             {isOpen && (
-                <div className="absolute end-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-gray-900 border border-gray-700 rounded-lg shadow-xl z-50">
+                <div className="absolute mt-2 w-80 max-w-[calc(100vw-2rem)] bg-gray-900 border border-gray-700 rounded-lg shadow-xl z-50 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:end-0">
                     <div className="p-3 font-semibold text-white border-b border-gray-700">Notifications</div>
                     <div className="max-h-96 overflow-y-auto">
                         {notifications.length > 0 ? (
