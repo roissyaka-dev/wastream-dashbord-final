@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { CreditCardIcon } from '../icons/Icons';
 import { User, Notification } from '../../types';
+import { db } from '../../firebaseConfig';
+import { doc, updateDoc, addDoc, collection } from 'firebase/firestore';
 
 interface PaymentSettingsViewProps {
   user: User;
   users: User[];
-  notifications: Notification[];
-  onUpdateUser: (user: User) => void;
-  onUpdateNotifications: (notifications: Notification[]) => void;
 }
 
-const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({ user, users, onUpdateUser, notifications, onUpdateNotifications }) => {
+const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({ user, users }) => {
   const [paymentMethod, setPaymentMethod] = useState('');
   const [isSaved, setIsSaved] = useState(false);
 
@@ -21,23 +20,28 @@ const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({ user, users, 
   }, [user]);
 
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if(user.paymentMethod === paymentMethod) return;
 
-    onUpdateUser({ ...user, paymentMethod });
-    
-    const newNotification: Notification = {
-      id: `notif-${Date.now()}`,
-      userId: 1, // Admin user ID
-      message: `${user.name} a mis à jour ses informations de paiement.`,
-      read: false,
-      timestamp: new Date().toISOString(),
-      type: 'payment',
-    };
-    onUpdateNotifications([newNotification, ...notifications]);
+    try {
+        const userRef = doc(db, 'users', user.id);
+        await updateDoc(userRef, { paymentMethod });
 
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
+        const newNotification: Omit<Notification, 'id'> = {
+            userId: 1, // Admin user ID
+            message: `${user.name} a mis à jour ses informations de paiement.`,
+            read: false,
+            timestamp: new Date().toISOString(),
+            type: 'payment',
+        };
+        await addDoc(collection(db, 'notifications'), newNotification);
+
+        setIsSaved(true);
+        setTimeout(() => setIsSaved(false), 3000);
+    } catch (error) {
+        console.error("Error updating payment settings: ", error);
+        alert("Une erreur s'est produite lors de la sauvegarde.");
+    }
   };
   
   if (user.role === 'admin') {

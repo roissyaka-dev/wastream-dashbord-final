@@ -7,21 +7,15 @@ import TransactionHistoryView from './views/TransactionHistoryView';
 import PaymentSettingsView from './views/PaymentSettingsView';
 import UserManagementView from './views/UserManagementView';
 import SubmissionsAdminView from './views/SubmissionsAdminView';
-
+import { db } from '../firebaseConfig';
+import { collection, onSnapshot, query, where, doc, updateDoc } from 'firebase/firestore';
 
 interface DashboardProps {
   user: User;
-  users: User[];
-  submissions: ContentSubmission[];
-  notifications: Notification[];
-  onUpdateUsers: (updatedUsers: User[]) => void;
-  onUpdateSubmissions: (updatedSubmissions: ContentSubmission[]) => void;
-  onUpdateNotifications: (updatedNotifications: Notification[]) => void;
   onLogout: () => void;
 }
 
 type View = 'dashboard' | 'submit' | 'history' | 'payment' | 'users' | 'submissions';
-
 
 const NotificationBell: React.FC<{
     notifications: Notification[];
@@ -80,48 +74,81 @@ const NotificationBell: React.FC<{
     );
 };
 
-const Dashboard: React.FC<DashboardProps> = ({ user, users, submissions, notifications, onUpdateUsers, onUpdateSubmissions, onUpdateNotifications, onLogout }) => {
+const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
   const [activeView, setActiveView] = useState<View>('dashboard');
   const [isSidebarOpen, setSidebarOpen] = useState(false);
+  const [users, setUsers] = useState<User[]>([]);
+  const [submissions, setSubmissions] = useState<ContentSubmission[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
 
-  const handleUpdateCurrentUser = (updatedUser: User) => {
-    const updatedUsers = users.map(u => u.id === updatedUser.id ? updatedUser : u);
-    onUpdateUsers(updatedUsers);
-  };
-  
-   const userNotifications = useMemo(() => {
-    return notifications
-        .filter(n => n.userId === user.id || (user.role === 'admin' && n.userId === 1))
-        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-    }, [notifications, user.id, user.role]);
+  useEffect(() => {
+    const usersUnsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
+        const usersData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as User[];
+        setUsers(usersData);
+    });
 
-    const handleMarkNotificationsAsRead = () => {
-        const updatedNotifications = notifications.map(n => 
-            (n.userId === user.id || (user.role === 'admin' && n.userId === 1)) ? { ...n, read: true } : n
-        );
-        onUpdateNotifications(updatedNotifications);
+    const submissionsUnsubscribe = onSnapshot(collection(db, 'submissions'), (snapshot) => {
+        const submissionsData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as ContentSubmission[];
+        setSubmissions(submissionsData);
+    });
+
+    let notificationsUnsubscribe: () => void;
+    if (user.role === 'admin') {
+        // Admin sees all system notifications for better oversight
+        notificationsUnsubscribe = onSnapshot(collection(db, 'notifications'), (snapshot) => {
+            const notificationsData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Notification[];
+            setNotifications(notificationsData);
+        });
+    } else {
+        // Regular user sees only their own notifications
+        const q = query(collection(db, 'notifications'), where('userId', '==', user.id));
+        notificationsUnsubscribe = onSnapshot(q, (snapshot) => {
+            const notificationsData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Notification[];
+            setNotifications(notificationsData);
+        });
+    }
+
+    return () => {
+        usersUnsubscribe();
+        submissionsUnsubscribe();
+        notificationsUnsubscribe();
     };
+  }, [user.id, user.role]);
+
+  const userNotifications = useMemo(() => {
+    const relevantNotifications = user.role === 'admin' 
+        ? notifications // Admins see all notifications
+        : notifications.filter(n => n.userId === user.id);
+
+    return relevantNotifications.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [notifications, user.id, user.role]);
+
+
+  const handleMarkNotificationsAsRead = async () => {
+    const unreadNotifications = userNotifications.filter(n => !n.read);
+    if (unreadNotifications.length === 0) return;
+    
+    const updates = unreadNotifications.map(n => {
+        const notifRef = doc(db, 'notifications', n.id);
+        return updateDoc(notifRef, { read: true });
+    });
+    await Promise.all(updates);
+  };
 
   const renderView = () => {
     switch (activeView) {
       case 'dashboard':
         return <DashboardView user={user} users={users} />;
       case 'submit':
-        return <SubmitContentView user={user} submissions={submissions} onUpdateSubmissions={onUpdateSubmissions} notifications={notifications} onUpdateNotifications={onUpdateNotifications} />;
+        return <SubmitContentView user={user} />;
       case 'history':
-        return <TransactionHistoryView transactions={user.transactions} />;
+        return <TransactionHistoryView transactions={user.transactions || []} />;
       case 'payment':
-        return <PaymentSettingsView user={user} users={users} onUpdateUser={handleUpdateCurrentUser} notifications={notifications} onUpdateNotifications={onUpdateNotifications} />;
+        return <PaymentSettingsView user={user} />;
       case 'users':
-        if (user.role === 'admin') {
-          return <UserManagementView users={users} onUpdateUsers={onUpdateUsers} />;
-        }
-        return null;
+        return user.role === 'admin' ? <UserManagementView users={users} /> : null;
       case 'submissions':
-        if (user.role === 'admin') {
-            return <SubmissionsAdminView users={users} submissions={submissions} onUpdateSubmissions={onUpdateSubmissions} notifications={notifications} onUpdateNotifications={onUpdateNotifications} />;
-        }
-        return null;
+        return user.role === 'admin' ? <SubmissionsAdminView users={users} submissions={submissions} /> : null;
       default:
         return <DashboardView user={user} users={users} />;
     }
@@ -140,14 +167,12 @@ const Dashboard: React.FC<DashboardProps> = ({ user, users, submissions, notific
     view: View;
     icon: React.ReactElement<{ className?: string }>;
     label: string;
-    isUser?: boolean;
-  }> = ({ view, icon, label, isUser = true }) => {
-    if (user.role === 'admin' && isUser) {
-        return null;
-    }
-    if (user.role === 'user' && !isUser && view !== 'dashboard' && view !== 'history' && view !== 'payment') {
-        return null;
-    }
+    adminOnly?: boolean;
+    userOnly?: boolean;
+  }> = ({ view, icon, label, adminOnly, userOnly }) => {
+    if (adminOnly && user.role !== 'admin') return null;
+    if (userOnly && user.role !== 'user') return null;
+
      const commonProps = {
         onClick: () => {
           setActiveView(view);
@@ -175,25 +200,21 @@ const Dashboard: React.FC<DashboardProps> = ({ user, users, submissions, notific
         </div>
         <div className="flex-grow overflow-y-auto py-4 px-3">
           <ul className="space-y-2 font-medium">
-            <NavItem view="dashboard" icon={<WastreamIcon />} label="Tableau de bord" isUser={false} />
-             {user.role === 'user' && <NavItem view="submit" icon={<UploadIcon />} label="Soumettre du contenu" />}
-            <NavItem view="history" icon={<HistoryIcon />} label="Historique" isUser={false} />
-            <NavItem view="payment" icon={<CreditCardIcon />} label="Paiements" isUser={false} />
-            {user.role === 'admin' && (
-              <>
-                <NavItem view="submissions" icon={<DownloadIcon />} label="Soumissions" isUser={false} />
-                <NavItem view="users" icon={<UsersIcon />} label="Gestion des utilisateurs" isUser={false} />
-              </>
-            )}
+            <NavItem view="dashboard" icon={<WastreamIcon />} label="Tableau de bord" />
+            <NavItem view="submit" icon={<UploadIcon />} label="Soumettre du contenu" userOnly />
+            <NavItem view="history" icon={<HistoryIcon />} label="Historique" />
+            <NavItem view="payment" icon={<CreditCardIcon />} label="Paiements" />
+            <NavItem view="submissions" icon={<DownloadIcon />} label="Soumissions" adminOnly />
+            <NavItem view="users" icon={<UsersIcon />} label="Gestion des utilisateurs" adminOnly />
           </ul>
         </div>
         <div className="p-4 border-t border-gray-800 flex-shrink-0">
              <div className="flex items-center space-x-3 mb-3 mt-3">
                 <div className="w-10 h-10 rounded-full bg-yellow-500 flex items-center justify-center font-bold text-gray-900">
-                    {user.name.charAt(0).toUpperCase()}
+                    {(user.name || '?').charAt(0).toUpperCase()}
                 </div>
                 <div className="text-left overflow-hidden">
-                    <div className="font-medium text-white truncate">{user.name}</div>
+                    <div className="font-medium text-white truncate">{user.name || 'Utilisateur'}</div>
                     <div className="text-sm text-gray-400 truncate">{user.email}</div>
                 </div>
             </div>

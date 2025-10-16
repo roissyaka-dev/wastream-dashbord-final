@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { User, ContentSale, Transaction } from '../../types';
 import { UsersIcon, PlusIcon, CloseIcon, PencilIcon, TrashIcon } from '../icons/Icons';
+import { auth, db } from '../../firebaseConfig';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { doc, setDoc, updateDoc } from 'firebase/firestore';
 
 interface UserManagementViewProps {
   users: User[];
-  onUpdateUsers: (updatedUsers: User[]) => void;
 }
 
-const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUpdateUsers }) => {
+const UserManagementView: React.FC<UserManagementViewProps> = ({ users }) => {
     const [isAddModalOpen, setAddModalOpen] = useState(false);
     const [isManageModalOpen, setManageModalOpen] = useState(false);
     const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -26,33 +28,56 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUpdate
     }, [isManageModalOpen]);
     
     const handleOpenManageModal = (user: User) => {
-        setEditingUser(JSON.parse(JSON.stringify(user)));
+        const userWithDefaults = {
+            ...user,
+            balance: user.balance ?? 0,
+            contentSales: user.contentSales ?? [],
+            transactions: user.transactions ?? [],
+        };
+        setEditingUser(JSON.parse(JSON.stringify(userWithDefaults)));
         setManageModalOpen(true);
     };
 
-    const handleSaveUser = () => {
+    const handleSaveUser = async () => {
         if (editingUser) {
-            const updatedUsers = users.map(u => u.id === editingUser.id ? editingUser : u);
-            onUpdateUsers(updatedUsers);
-            setManageModalOpen(false);
+            try {
+                const userRef = doc(db, "users", editingUser.id);
+                const { id, ...userData } = editingUser;
+                await updateDoc(userRef, userData);
+                setManageModalOpen(false);
+            } catch (error) {
+                console.error("Error updating user: ", error);
+                alert("Error updating user.");
+            }
         }
     };
     
-    const handleAddUser = () => {
-        const newId = Math.max(...users.map(u => u.id)) + 1;
-        const userToAdd: User = {
-            id: newId,
-            ...newUser,
-            status: 'active',
-            lastLogin: new Date().toLocaleDateString(),
-            balance: 0,
-            contentSales: [],
-            transactions: [],
-            salesHistory: []
-        };
-        onUpdateUsers([...users, userToAdd]);
-        setNewUser({ name: '', email: '', password: '', country: '', role: 'user' });
-        setAddModalOpen(false);
+    const handleAddUser = async () => {
+        try {
+            const userCredential = await createUserWithEmailAndPassword(auth, newUser.email, newUser.password);
+            const firebaseUser = userCredential.user;
+
+            const userToAdd: Omit<User, 'id'> = {
+                name: newUser.name,
+                email: newUser.email,
+                country: newUser.country,
+                role: newUser.role,
+                status: 'active',
+                lastLogin: new Date().toLocaleDateString(),
+                balance: 0,
+                contentSales: [],
+                transactions: [],
+                salesHistory: []
+            };
+
+            await setDoc(doc(db, "users", firebaseUser.uid), userToAdd);
+
+            setNewUser({ name: '', email: '', password: '', country: '', role: 'user' });
+            setAddModalOpen(false);
+        } catch (error) {
+            console.error("Error creating user: ", error);
+            alert("Error creating user.");
+        }
     };
 
     const handleFieldChange = (field: keyof User, value: any) => {
@@ -150,7 +175,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUpdate
                   <td className="px-6 py-4">{user.email}</td>
                   <td className="px-6 py-4">{user.country}</td>
                   <td className="px-6 py-4 capitalize">{user.role}</td>
-                  <td className="px-6 py-4">€{user.balance.toFixed(2)}</td>
+                  <td className="px-6 py-4">€{(user.balance ?? 0).toFixed(2)}</td>
                   <td className="px-6 py-4">
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${user.status === 'active' ? 'bg-green-500/20 text-green-400' : 'bg-amber-500/20 text-amber-400'}`}>
                       {getStatusText(user.status)}
@@ -190,7 +215,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUpdate
                         </div>
                         <div>
                             <p className="text-gray-500">Solde</p>
-                            <p className="text-gray-300">€{user.balance.toFixed(2)}</p>
+                            <p className="text-gray-300">€{(user.balance ?? 0).toFixed(2)}</p>
                         </div>
                     </div>
                     <div className="mt-4 pt-4 border-t border-gray-700 text-right">
@@ -291,7 +316,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUpdate
                      <section>
                         <h4 className="font-semibold text-yellow-400 mb-3">Ventes de Contenu</h4>
                          <div className="rounded-lg border border-gray-800 max-h-48 overflow-y-auto mb-3">
-                            {editingUser.contentSales.map(sale => (
+                            {(editingUser.contentSales || []).map(sale => (
                                 <div key={sale.id} className="flex items-center justify-between p-2 border-b border-gray-800 last:border-b-0">
                                     <div className="text-sm">
                                         <p className="text-white font-medium">{sale.title}</p>
@@ -313,7 +338,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUpdate
                     <section>
                          <h4 className="font-semibold text-yellow-400 mb-3">Transactions</h4>
                           <div className="rounded-lg border border-gray-800 max-h-48 overflow-y-auto mb-3">
-                            {editingUser.transactions.map(txn => (
+                            {(editingUser.transactions || []).map(txn => (
                                 <div key={txn.id} className="flex items-center justify-between p-2 border-b border-gray-800 last:border-b-0">
                                     <div className="text-sm">
                                         <p className="text-white font-medium">{txn.description}</p>

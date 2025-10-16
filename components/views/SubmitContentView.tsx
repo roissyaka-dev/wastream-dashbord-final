@@ -1,13 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { User, ContentSubmission, Notification } from '../../types';
 import { UploadIcon, CloseIcon } from '../icons/Icons';
+import { db, storage } from '../../firebaseConfig';
+import { collection, addDoc, query, where, onSnapshot } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 
 interface SubmitContentViewProps {
     user: User;
-    submissions: ContentSubmission[];
-    notifications: Notification[];
-    onUpdateSubmissions: (submissions: ContentSubmission[]) => void;
-    onUpdateNotifications: (notifications: Notification[]) => void;
 }
 
 const ProgressBar: React.FC<{ currentStep: number; totalSteps: number }> = ({ currentStep, totalSteps }) => {
@@ -35,8 +34,7 @@ const statusStyles = {
     rejected: 'bg-red-500/20 text-red-400',
 };
 
-
-const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user, submissions, onUpdateSubmissions, notifications, onUpdateNotifications }) => {
+const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user }) => {
     const [step, setStep] = useState(1);
     const initialFormState = {
         title: '', category: '', synopsis: '', contentLink: '', trailerLink: '',
@@ -45,20 +43,30 @@ const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user, submissions
     };
     const [formData, setFormData] = useState(initialFormState);
     const [wordCount, setWordCount] = useState(0);
+    const [submissions, setSubmissions] = useState<ContentSubmission[]>([]);
 
     const [isModalOpen, setModalOpen] = useState(false);
     const [selectedSubmission, setSelectedSubmission] = useState<ContentSubmission | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
     const [linkCopied, setLinkCopied] = useState(false);
     const ITEMS_PER_PAGE = 5;
-
-    const userSubmissions = useMemo(() => submissions.filter(s => s.userId === user.id).sort((a, b) => new Date(b.submissionDate).getTime() - new Date(a.submissionDate).getTime()), [submissions, user.id]);
+    
+    useEffect(() => {
+        if (!user.id) return;
+        const q = query(collection(db, 'submissions'), where('userId', '==', user.id));
+        const unsubscribe = onSnapshot(q, (querySnapshot) => {
+            const userSubmissions = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ContentSubmission));
+            setSubmissions(userSubmissions);
+        });
+        return () => unsubscribe();
+    }, [user.id]);
 
     const paginatedSubmissions = useMemo(() => {
+        const sortedSubmissions = [...submissions].sort((a, b) => new Date(b.submissionDate).getTime() - new Date(a.submissionDate).getTime());
         const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-        return userSubmissions.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-    }, [userSubmissions, currentPage]);
-    const totalPages = Math.ceil(userSubmissions.length / ITEMS_PER_PAGE);
+        return sortedSubmissions.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+    }, [submissions, currentPage]);
+    const totalPages = Math.ceil(submissions.length / ITEMS_PER_PAGE);
 
     const categories = [ "film long métrage", "court-métrage", "série", "stand up", "documentaire", "TV show/Podcast", "Clip musical", "spectacle", "télé réalité", "jeux et concours", "Religion", "Autres" ];
     
@@ -107,36 +115,61 @@ const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user, submissions
     };
     const prevStep = () => setStep(s => s - 1);
     
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if(!isStep3Valid()) return;
-        
-        const newSubmission: ContentSubmission = {
-            id: `SUB${Date.now()}`,
-            userId: user.id,
-            ...formData,
-            techSheetName: formData.techSheet?.name || '',
-            coverArtName: formData.coverArt?.name || '',
-            submissionDate: new Date().toISOString().split('T')[0],
-            status: 'pending'
-        };
+        if (!isStep3Valid()) return;
 
-        onUpdateSubmissions([newSubmission, ...submissions]);
-        
-        const newNotification: Notification = {
-            id: `notif-${Date.now()}`,
-            userId: 1, // Admin user ID
-            message: `Nouveau contenu soumis par ${user.name}: "${newSubmission.title}"`,
-            read: false,
-            timestamp: new Date().toISOString(),
-            type: 'submission',
-        };
-        onUpdateNotifications([newNotification, ...notifications]);
+        try {
+            let techSheetURL = '';
+            if (formData.techSheet) {
+                const techSheetRef = ref(storage, `techSheets/${Date.now()}_${formData.techSheet.name}`);
+                await uploadBytes(techSheetRef, formData.techSheet);
+                techSheetURL = await getDownloadURL(techSheetRef);
+            }
 
-        alert("Contenu soumis avec succès ! Son statut est maintenant 'En attente'.");
-        setFormData(initialFormState);
-        setWordCount(0);
-        setStep(1);
+            let coverArtURL = '';
+            if (formData.coverArt) {
+                const coverArtRef = ref(storage, `coverArt/${Date.now()}_${formData.coverArt.name}`);
+                await uploadBytes(coverArtRef, formData.coverArt);
+                coverArtURL = await getDownloadURL(coverArtRef);
+            }
+
+            const newSubmission: Omit<ContentSubmission, 'id'> = {
+                userId: user.id,
+                title: formData.title,
+                category: formData.category,
+                synopsis: formData.synopsis,
+                contentLink: formData.contentLink,
+                trailerLink: formData.trailerLink,
+                techSheetUrl: techSheetURL,
+                coverArtUrl: coverArtURL,
+                creationDate: formData.creationDate,
+                hasRights: formData.hasRights,
+                techSheetName: formData.techSheet?.name || '',
+                coverArtName: formData.coverArt?.name || '',
+                submissionDate: new Date().toISOString().split('T')[0],
+                status: 'pending',
+            };
+
+            const submissionRef = await addDoc(collection(db, 'submissions'), newSubmission);
+
+            const newNotification: Omit<Notification, 'id'> = {
+                userId: 1, // Admin user ID
+                message: `Nouveau contenu soumis par ${user.name}: "${newSubmission.title}"`,
+                read: false,
+                timestamp: new Date().toISOString(),
+                type: 'submission',
+            };
+            await addDoc(collection(db, 'notifications'), newNotification);
+
+            alert("Contenu soumis avec succès ! Son statut est maintenant 'En attente'.");
+            setFormData(initialFormState);
+            setWordCount(0);
+            setStep(1);
+        } catch (error) {
+            console.error("Error submitting content: ", error);
+            alert("Une erreur s'est produite lors de la soumission du contenu.");
+        }
     };
 
     const today = new Date().toISOString().split("T")[0];

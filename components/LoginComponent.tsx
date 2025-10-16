@@ -16,15 +16,10 @@ const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin }) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
-    try {
-        const success = await onLogin(email, password);
-        if (!success) {
-          setError("Email ou mot de passe incorrect.");
-        }
-    } catch (e) {
-        setError("Email ou mot de passe incorrect.");
-    } finally {
-        setIsLoading(false);
+    const success = await onLogin(email, password);
+    if (!success) {
+      setError("Email ou mot de passe incorrect.");
+      setIsLoading(false);
     }
   };
 

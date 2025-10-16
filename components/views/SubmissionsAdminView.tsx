@@ -1,13 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { User, ContentSubmission, Notification } from '../../types';
 import { DownloadIcon, CloseIcon } from '../icons/Icons';
+import { db } from '../../firebaseConfig';
+import { doc, updateDoc, addDoc, collection, query, onSnapshot } from 'firebase/firestore';
 
 interface SubmissionsAdminViewProps {
   users: User[];
-  submissions: ContentSubmission[];
-  notifications: Notification[];
-  onUpdateSubmissions: (updatedSubmissions: ContentSubmission[]) => void;
-  onUpdateNotifications: (updatedNotifications: Notification[]) => void;
 }
 
 const statusStyles = {
@@ -16,7 +14,8 @@ const statusStyles = {
     rejected: 'bg-red-500/20 text-red-400',
 };
 
-const SubmissionsAdminView: React.FC<SubmissionsAdminViewProps> = ({ users, submissions, onUpdateSubmissions, notifications, onUpdateNotifications }) => {
+const SubmissionsAdminView: React.FC<SubmissionsAdminViewProps> = ({ users }) => {
+    const [submissions, setSubmissions] = useState<ContentSubmission[]>([]);
     const [isModalOpen, setModalOpen] = useState(false);
     const [selectedSubmission, setSelectedSubmission] = useState<ContentSubmission | null>(null);
     const [adminDecision, setAdminDecision] = useState<'approved' | 'rejected' | ''>('');
@@ -29,7 +28,16 @@ const SubmissionsAdminView: React.FC<SubmissionsAdminViewProps> = ({ users, subm
 
     const [currentPage, setCurrentPage] = useState(1);
     const ITEMS_PER_PAGE = 10;
-    
+
+    useEffect(() => {
+        const q = query(collection(db, 'submissions'));
+        const unsubscribe = onSnapshot(q, (querySnapshot) => {
+            const allSubmissions = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ContentSubmission));
+            setSubmissions(allSubmissions);
+        });
+        return () => unsubscribe();
+    }, []);
+
     const getStatusText = (status: 'approved' | 'pending' | 'rejected') => {
         switch (status) {
             case 'approved': return "Validé";
@@ -82,60 +90,52 @@ const SubmissionsAdminView: React.FC<SubmissionsAdminViewProps> = ({ users, subm
         setRejectionReason('');
     };
 
-    const handleConfirmDecision = () => {
+    const handleConfirmDecision = async () => {
         if (!selectedSubmission || !adminDecision) return;
         
         const statusChanged = selectedSubmission.status !== adminDecision;
 
-        const updatedSubmission = {
-            ...selectedSubmission,
-            status: adminDecision,
-            salesLink: adminDecision === 'approved' ? salesLink : '',
-            rejectionReason: adminDecision === 'rejected' ? rejectionReason : '',
-        };
-
-        const updatedSubmissions = submissions.map(s => s.id === updatedSubmission.id ? updatedSubmission : s);
-        onUpdateSubmissions(updatedSubmissions);
-        
-        if (statusChanged) {
-             const message = adminDecision === 'approved' 
-                ? `Votre soumission "${selectedSubmission.title}" a été validée.`
-                : `Votre soumission "${selectedSubmission.title}" a été refusée.`;
-
-             const newNotification: Notification = {
-                id: `notif-${Date.now()}`,
-                userId: selectedSubmission.userId,
-                message: message,
-                read: false,
-                timestamp: new Date().toISOString(),
-                type: 'status_change',
+        try {
+            const submissionRef = doc(db, "submissions", selectedSubmission.id);
+            const updatedData = {
+                status: adminDecision,
+                salesLink: adminDecision === 'approved' ? salesLink : '',
+                rejectionReason: adminDecision === 'rejected' ? rejectionReason : '',
             };
-            onUpdateNotifications([newNotification, ...notifications]);
+
+            await updateDoc(submissionRef, updatedData);
+
+            if (statusChanged) {
+                const message = adminDecision === 'approved' 
+                    ? `Votre soumission "${selectedSubmission.title}" a été validée.`
+                    : `Votre soumission "${selectedSubmission.title}" a été refusée.`;
+
+                const newNotification: Omit<Notification, 'id'> = {
+                    userId: selectedSubmission.userId,
+                    message: message,
+                    read: false,
+                    timestamp: new Date().toISOString(),
+                    type: 'status_change',
+                };
+                await addDoc(collection(db, 'notifications'), newNotification);
+            }
+            handleCloseModal();
+        } catch (error) {
+            console.error("Error updating submission: ", error);
+            alert('Error updating submission.');
         }
-
-        handleCloseModal();
-    };
-    
-    const handleDownload = (filename: string | undefined) => {
-        if (!filename) return;
-        const content = `This is a simulation file for: ${filename}`;
-        const blob = new Blob([content], { type: 'text/plain' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
     };
 
-    const InfoField: React.FC<{label: string, value?: string | boolean}> = ({label, value}) => (
+    const InfoField: React.FC<{label: string, value?: string | boolean, isLink?: boolean}> = ({label, value, isLink}) => (
         <div>
             <p className="text-sm font-medium text-gray-400">{label}</p>
-            <p className="text-base text-white bg-gray-800 p-2 rounded-md mt-1 break-words">
-                {typeof value === 'boolean' ? (value ? "Oui" : "Non") : (value || 'N/A')}
-            </p>
+            {
+                isLink && typeof value === 'string' ?
+                <a href={value} target="_blank" rel="noopener noreferrer" className="text-base text-yellow-400 bg-gray-800 p-2 rounded-md mt-1 break-words block hover:underline">Voir le lien</a> :
+                <p className="text-base text-white bg-gray-800 p-2 rounded-md mt-1 break-words">
+                    {typeof value === 'boolean' ? (value ? "Oui" : "Non") : (value || 'N/A')}
+                </p>
+            }
         </div>
     );
 
@@ -249,30 +249,10 @@ const SubmissionsAdminView: React.FC<SubmissionsAdminViewProps> = ({ users, subm
                                <InfoField label="Date de création" value={new Date(selectedSubmission.creationDate).toLocaleDateString('fr-FR')} />
                                <InfoField label="Droits Exclusifs Confirmés" value={selectedSubmission.hasRights} />
                                <div className="md:col-span-2"> <InfoField label="Synopsis" value={selectedSubmission.synopsis} /> </div>
-                               <div className="md:col-span-2"> <InfoField label="Lien Contenu (Google Drive)" value={selectedSubmission.contentLink} /> </div>
-                               <div className="md:col-span-2"> <InfoField label="Lien Bande Annonce (Google Drive)" value={selectedSubmission.trailerLink} /> </div>
-                                <div>
-                                    <p className="text-sm font-medium text-gray-400">Fiche Technique</p>
-                                    <div className="flex items-center justify-between bg-gray-800 p-2 rounded-md mt-1">
-                                        <span className="text-base text-white truncate pr-2">{selectedSubmission.techSheetName || 'N/A'}</span>
-                                        {selectedSubmission.techSheetName && (
-                                            <button onClick={() => handleDownload(selectedSubmission.techSheetName)} className="text-yellow-400 hover:text-yellow-300 flex-shrink-0" title={`Télécharger ${selectedSubmission.techSheetName}`}>
-                                                <DownloadIcon className="h-5 w-5" />
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                                <div>
-                                    <p className="text-sm font-medium text-gray-400">Affiche</p>
-                                    <div className="flex items-center justify-between bg-gray-800 p-2 rounded-md mt-1">
-                                        <span className="text-base text-white truncate pr-2">{selectedSubmission.coverArtName || 'N/A'}</span>
-                                        {selectedSubmission.coverArtName && (
-                                            <button onClick={() => handleDownload(selectedSubmission.coverArtName)} className="text-yellow-400 hover:text-yellow-300 flex-shrink-0" title={`Télécharger ${selectedSubmission.coverArtName}`}>
-                                                <DownloadIcon className="h-5 w-5" />
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
+                               <div className="md:col-span-2"> <InfoField label="Lien Contenu (Google Drive)" value={selectedSubmission.contentLink} isLink={true} /> </div>
+                               <div className="md:col-span-2"> <InfoField label="Lien Bande Annonce (Google Drive)" value={selectedSubmission.trailerLink} isLink={true} /> </div>
+                               <div className="md:col-span-2"> <InfoField label="Fiche Technique" value={selectedSubmission.techSheetUrl} isLink={true} /> </div>
+                               <div className="md:col-span-2"> <InfoField label="Affiche" value={selectedSubmission.coverArtUrl} isLink={true} /> </div>
                             </div>
                         </section>
                         <section>
