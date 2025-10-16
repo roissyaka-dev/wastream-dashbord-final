@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, User as FirebaseUser } from 'firebase/auth';
 import LoginComponent from './components/LoginComponent';
@@ -6,6 +7,7 @@ import { LoggedInUser, User } from './types';
 import { WastreamIcon } from './components/icons/Icons';
 import { auth, db } from './firebaseConfig';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { writeUserData } from './database'; // J'ajoute cette importation
 
 interface LandingPageProps {
   onNavigateToLogin: () => void;
@@ -101,6 +103,11 @@ const App: React.FC = () => {
               email: newUser.email,
               role: 'admin'
             });
+
+            // J'ajoute cette logique ici
+            if (newUser.email) { 
+              writeUserData(firebaseUser.uid, newUser.name, newUser.email);
+            }
           }
         } else {
           setCurrentUser(null);
