@@ -1,3 +1,4 @@
+
 import React, { useState, useMemo, useEffect } from 'react';
 import { User, ContentSubmission, Notification } from '../../types';
 import { UploadIcon, CloseIcon } from '../icons/Icons';
@@ -7,6 +8,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 
 interface SubmitContentViewProps {
     user: User;
+    users: User[];
 }
 
 const ProgressBar: React.FC<{ currentStep: number; totalSteps: number }> = ({ currentStep, totalSteps }) => {
@@ -16,7 +18,7 @@ const ProgressBar: React.FC<{ currentStep: number; totalSteps: number }> = ({ cu
         <ol className="flex items-center w-full text-sm font-medium text-center text-gray-500 sm:text-base mb-8">
             {steps.map((step, index) => (
                 <li key={step} className={`flex md:w-full items-center ${currentStep >= step ? 'text-yellow-500' : ''} ${index < steps.length - 1 ? "after:content-[''] after:w-full after:h-1 after:border-b after:border-gray-700 after:border-1 after:hidden sm:after:inline-block after:mx-6 xl:after:mx-10" : ""} ${currentStep > step ? 'after:border-yellow-500' : ''}`}>
-                    <span className={`flex items-center flex-col sm:flex-row ${index < steps.length - 1 ? 'sm:after:content-[\'/\']' : ''} sm:after:mx-2 after:text-gray-500`}>
+                    <span className={`flex items-center flex-col sm:flex-row ${index < steps.length - 1 ? 'sm:after:content-['/']' : ''} sm:after:mx-2 after:text-gray-500`}>
                         <span className={`flex items-center justify-center w-8 h-8 me-2 text-xs border rounded-full shrink-0 ${currentStep >= step ? 'border-yellow-500' : 'border-gray-700'}`}>
                             {step}
                         </span>
@@ -34,7 +36,7 @@ const statusStyles = {
     rejected: 'bg-red-500/20 text-red-400',
 };
 
-const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user }) => {
+const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user, users }) => {
     const [step, setStep] = useState(1);
     const initialFormState = {
         title: '', category: '', synopsis: '', contentLink: '', trailerLink: '',
@@ -153,9 +155,10 @@ const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user }) => {
 
             const submissionRef = await addDoc(collection(db, 'submissions'), newSubmission);
 
+            const currentUser = users.find(u => u.id === user.id);
             const newNotification: Omit<Notification, 'id'> = {
-                userId: 1, // Admin user ID
-                message: `Nouveau contenu soumis par ${user.name}: "${newSubmission.title}"`,
+                userId: 'admin',
+                message: `Nouveau contenu soumis par ${currentUser?.name || 'un utilisateur'}: "${newSubmission.title}"`,
                 read: false,
                 timestamp: new Date().toISOString(),
                 type: 'submission',
@@ -173,6 +176,7 @@ const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user }) => {
     };
 
     const today = new Date().toISOString().split("T")[0];
+    const currentUser = users.find(u => u.id === user.id);
 
     return (
         <>
@@ -193,8 +197,8 @@ const SubmitContentView: React.FC<SubmitContentViewProps> = ({ user }) => {
                     <div className="space-y-4 animate-fade-in">
                         <h3 className="text-lg font-semibold text-yellow-400 border-b border-gray-700 pb-2">Étape 1: Informations de base</h3>
                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div> <label className="block text-sm font-medium text-gray-400">Nom de l'utilisateur</label> <input type="text" value={user.name} disabled className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-gray-500 rounded-md cursor-not-allowed"/> </div>
-                            <div> <label className="block text-sm font-medium text-gray-400">Email</label> <input type="email" value={user.email} disabled className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-gray-500 rounded-md cursor-not-allowed"/> </div>
+                            <div> <label className="block text-sm font-medium text-gray-400">Nom de l'utilisateur</label> <input type="text" value={currentUser?.name || ''} disabled className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-gray-500 rounded-md cursor-not-allowed"/> </div>
+                            <div> <label className="block text-sm font-medium text-gray-400">Email</label> <input type="email" value={currentUser?.email || ''} disabled className="mt-1 w-full px-3 py-2 bg-gray-800 border border-gray-700 text-gray-500 rounded-md cursor-not-allowed"/> </div>
                         </div>
                         <div> <label htmlFor="title" className="block text-sm font-medium text-gray-300">Titre du contenu <span className="text-red-500">*</span></label> <input id="title" name="title" type="text" value={formData.title} onChange={handleChange} required className="mt-1 w-full px-3 py-2 border border-gray-700 bg-black rounded-md focus:outline-none focus:ring-2 focus:ring-yellow-500"/> </div>
                         <div> <label htmlFor="category" className="block text-sm font-medium text-gray-300">Catégorie <span className="text-red-500">*</span></label> <select id="category" name="category" value={formData.category} onChange={handleChange} required className="mt-1 w-full px-3 py-2 border border-gray-700 bg-black rounded-md focus:outline-none focus:ring-2 focus:ring-yellow-500"> <option value="" disabled>Sélectionnez une catégorie...</option> {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)} </select> </div>

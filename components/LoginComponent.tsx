@@ -3,22 +3,24 @@ import { WastreamIcon, EyeIcon, EyeSlashIcon } from './icons/Icons';
 
 interface LoginComponentProps {
   onLogin: (email: string, password: string) => Promise<boolean>;
+  onRegister: (email: string, password: string) => Promise<boolean>;
 }
 
-const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin }) => {
+const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin, onRegister }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [isRegister, setIsRegister] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
-    const success = await onLogin(email, password);
+    const success = isRegister ? await onRegister(email, password) : await onLogin(email, password);
     if (!success) {
-      setError("Email ou mot de passe incorrect.");
+      setError(isRegister ? "Erreur d'inscription." : "Email ou mot de passe incorrect.");
       setIsLoading(false);
     }
   };
@@ -33,7 +35,9 @@ const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin }) => {
               Wastream TV
             </h1>
           </div>
-          <p className="mt-2 text-center text-sm text-gray-400">Accès au tableau de bord partenaire</p>
+          <p className="mt-2 text-center text-sm text-gray-400">
+            {isRegister ? "Créer un compte partenaire" : "Accès au tableau de bord partenaire"}
+          </p>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           <div className="rounded-md shadow-sm -space-y-px">
@@ -93,7 +97,16 @@ const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin }) => {
               disabled={isLoading}
               className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-gray-900 bg-yellow-500 hover:bg-yellow-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-900 focus:ring-yellow-500 transition-colors duration-200 disabled:bg-gray-600 disabled:cursor-not-allowed"
             >
-              {isLoading ? 'Connexion...' : "Se connecter"}
+              {isLoading ? 'Chargement...' : (isRegister ? "S'inscrire" : "Se connecter")}
+            </button>
+          </div>
+          <div className="text-sm text-center">
+            <button
+              type="button"
+              onClick={() => setIsRegister(!isRegister)}
+              className="font-medium text-yellow-500 hover:text-yellow-400"
+            >
+              {isRegister ? "Vous avez déjà un compte ? Connectez-vous" : "Vous n'avez pas de compte ? Inscrivez-vous"}
             </button>
           </div>
         </form>

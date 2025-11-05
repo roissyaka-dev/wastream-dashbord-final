@@ -48,7 +48,7 @@ const TransactionHistoryView: React.FC<TransactionHistoryViewProps> = ({ transac
                                 </th>
                                 <td className="px-6 py-4">{transaction.date}</td>
                                 <td className="px-6 py-4">{transaction.description}</td>
-                                <td className="px-6 py-4">€{transaction.amount.toFixed(2)}</td>
+                                <td className="px-6 py-4">${transaction.amount.toFixed(2)}</td>
                                 <td className="px-6 py-4">
                                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusStyles[transaction.status]}`}>
                                         {getStatusText(transaction.status)}
@@ -66,7 +66,7 @@ const TransactionHistoryView: React.FC<TransactionHistoryViewProps> = ({ transac
                         <div className="flex justify-between items-start">
                              <div>
                                 <h3 className="font-semibold text-white">{transaction.description}</h3>
-                                <p className="text-sm text-yellow-400 font-bold">€{transaction.amount.toFixed(2)}</p>
+                                <p className="text-sm text-yellow-400 font-bold">${transaction.amount.toFixed(2)}</p>
                              </div>
                              <span className={`px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap ${statusStyles[transaction.status]}`}>
                                 {getStatusText(transaction.status)}

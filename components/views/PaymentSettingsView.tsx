@@ -27,9 +27,10 @@ const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({ user, users }
         const userRef = doc(db, 'users', user.id);
         await updateDoc(userRef, { paymentMethod });
 
+        const currentUser = users.find(u => u.id === user.id);
         const newNotification: Omit<Notification, 'id'> = {
-            userId: 1, // Admin user ID
-            message: `${user.name} a mis à jour ses informations de paiement.`,
+            userId: 'admin',
+            message: `${currentUser?.name || 'Un utilisateur'} a mis à jour ses informations de paiement.`,
             read: false,
             timestamp: new Date().toISOString(),
             type: 'payment',

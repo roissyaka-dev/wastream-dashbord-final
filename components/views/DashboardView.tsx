@@ -19,9 +19,9 @@ const DashboardView: React.FC<DashboardViewProps> = ({ user }) => {
   const totalRevenue = contentSales.reduce((acc, sale) => acc + (sale.revenue || 0), 0);
 
   const stats = [
-    { name: "Solde actuel", value: `€${balance.toFixed(2)}`, icon: BanknoteIcon },
+    { name: "Solde actuel", value: `$${balance.toFixed(2)}`, icon: BanknoteIcon },
     { name: "Ventes totales (unités)", value: totalSales, icon: TrendingUpIcon },
-    { name: "Revenu total", value: `€${totalRevenue.toFixed(2)}`, icon: CreditCardIcon },
+    { name: "Revenu total", value: `$${totalRevenue.toFixed(2)}`, icon: CreditCardIcon },
   ];
 
   const hasSalesData = salesHistory && salesHistory.length > 0;
@@ -77,7 +77,7 @@ const DashboardView: React.FC<DashboardViewProps> = ({ user }) => {
                     <td className="px-6 py-4 font-medium text-white">{sale.title || 'N/A'}</td>
                     <td className="px-6 py-4">{sale.category || 'N/A'}</td>
                     <td className="px-6 py-4">{sale.sales || 0}</td>
-                    <td className="px-6 py-4">€{(sale.revenue || 0).toFixed(2)}</td>
+                    <td className="px-6 py-4">${(sale.revenue || 0).toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>

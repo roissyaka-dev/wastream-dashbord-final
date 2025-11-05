@@ -1,13 +1,13 @@
 
 import React, { useState, useEffect } from 'react';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, User as FirebaseUser } from 'firebase/auth';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, User as FirebaseUser } from 'firebase/auth';
 import LoginComponent from './components/LoginComponent';
 import Dashboard from './components/Dashboard';
 import { LoggedInUser, User } from './types';
 import { WastreamIcon } from './components/icons/Icons';
 import { auth, db } from './firebaseConfig';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { writeUserData } from './database'; // J'ajoute cette importation
+import { writeUserData } from './database';
 
 interface LandingPageProps {
   onNavigateToLogin: () => void;
@@ -95,18 +95,17 @@ const App: React.FC = () => {
               role: completeUser.role
             });
           } else {
-            const newUser = { ...defaultUser, role: 'admin', name: firebaseUser.displayName || firebaseUser.email || 'Nouveau Admin' };
-            await setDoc(userDocRef, newUser);
-            setCurrentUser(newUser);
+            // For new users, save the default user data with the 'user' role.
+            await setDoc(userDocRef, defaultUser);
+            setCurrentUser(defaultUser);
             setLoggedInUser({
               id: firebaseUser.uid,
-              email: newUser.email,
-              role: 'admin'
+              email: defaultUser.email,
+              role: defaultUser.role
             });
 
-            // J'ajoute cette logique ici
-            if (newUser.email) { 
-              writeUserData(firebaseUser.uid, newUser.name, newUser.email);
+            if (defaultUser.email) { 
+              writeUserData(firebaseUser.uid, defaultUser.name, defaultUser.email);
             }
           }
         } else {
@@ -135,6 +134,16 @@ const App: React.FC = () => {
     }
   };
 
+  const handleRegister = async (email: string, password: string): Promise<boolean> => {
+    try {
+      await createUserWithEmailAndPassword(auth, email, password);
+      return true;
+    } catch (error) {
+      console.error("Firebase registration error:", error);
+      return false;
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await auth.signOut();
@@ -154,7 +163,7 @@ const App: React.FC = () => {
         view === 'landing' ? (
             <LandingPage onNavigateToLogin={() => setView('login')} />
         ) : (
-            <LoginComponent onLogin={handleLogin} />
+            <LoginComponent onLogin={handleLogin} onRegister={handleRegister} />
         )
       ) : (
         <div className="relative">

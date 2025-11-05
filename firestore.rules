@@ -4,24 +4,40 @@ service cloud.firestore {
     
     // Users Collection
     match /users/{userId} {
-      // Allow user to create their own document
-      allow create: if request.auth != null;
-      
-      // Allow user to read, update, or delete their own document
-      allow read, update, delete: if request.auth != null && request.auth.uid == userId;
+        // Admins can query and read all user profiles for management
+        allow list, read: if request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+
+        // A user can read, update, and delete their own profile
+        allow read, update, delete: if request.auth != null && request.auth.uid == userId;
+
+        // Any authenticated user can create their own profile
+        allow create: if request.auth != null;
     }
 
-    // You would add rules for other collections here.
-    // For example, for a "content" collection:
-    // match /content/{contentId} {
-    //   // Allow anyone to read content
-    //   allow read: if true;
-    //   
-    //   // Only allow authenticated users to create content
-    //   allow create: if request.auth != null;
-    //
-    //   // Only allow the original author to update or delete content
-    //   allow update, delete: if request.auth != null && request.resource.data.authorId == request.auth.uid;
-    // }
+    // Submissions Collection
+    match /submissions/{submissionId} {
+        // Users can create submissions for themselves
+        allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+        
+        // Authenticated users can read submissions (user reads their own, admin reads all - handled by app logic)
+        allow read: if request.auth != null;
+
+        // Only admins can update submissions (e.g., approve/reject)
+        allow update: if request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Notifications Collection
+    match /notifications/{notificationId} {
+        // Authenticated users can create notifications
+        allow create: if request.auth != null;
+
+        // Users can read/update their own notifications or admin notifications
+        // Admins can read all notifications
+        allow read, update: if request.auth != null && (
+            (request.resource.data.userId == request.auth.uid) || 
+            (request.resource.data.userId == 'admin') ||
+            (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+        );
+    }
   }
 }

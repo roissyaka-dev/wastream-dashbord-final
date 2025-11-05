@@ -1,18 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { User, ContentSale, Transaction } from '../../types';
 import { UsersIcon, PlusIcon, CloseIcon, PencilIcon, TrashIcon } from '../icons/Icons';
-import { auth, db } from '../../firebaseConfig';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, setDoc, updateDoc } from 'firebase/firestore';
+import { db } from '../../firebaseConfig';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { doc, updateDoc, collection, addDoc, writeBatch } from 'firebase/firestore';
 
 interface UserManagementViewProps {
   users: User[];
+  onUserAdded: () => void;
 }
 
-const UserManagementView: React.FC<UserManagementViewProps> = ({ users }) => {
+const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUserAdded }) => {
     const [isAddModalOpen, setAddModalOpen] = useState(false);
     const [isManageModalOpen, setManageModalOpen] = useState(false);
     const [editingUser, setEditingUser] = useState<User | null>(null);
+    const [originalUser, setOriginalUser] = useState<User | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     
     const [newUser, setNewUser] = useState({ name: '', email: '', password: '', country: '', role: 'user' as User['role'] });
@@ -24,6 +26,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users }) => {
     useEffect(() => {
         if (!isManageModalOpen) {
             setEditingUser(null);
+            setOriginalUser(null);
         }
     }, [isManageModalOpen]);
     
@@ -34,49 +37,66 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users }) => {
             contentSales: user.contentSales ?? [],
             transactions: user.transactions ?? [],
         };
-        setEditingUser(JSON.parse(JSON.stringify(userWithDefaults)));
-        setManageModalOpen(true);
+        const deepCopy = JSON.parse(JSON.stringify(userWithDefaults));
+        setEditingUser(deepCopy);
+        setOriginalUser(deepCopy);
     };
 
     const handleSaveUser = async () => {
-        if (editingUser) {
+        if (editingUser && originalUser) {
             try {
+                const batch = writeBatch(db);
                 const userRef = doc(db, "users", editingUser.id);
-                const { id, ...userData } = editingUser;
-                await updateDoc(userRef, userData);
+    
+                const { id, ...userDataForUpdate } = editingUser;
+                batch.update(userRef, userDataForUpdate);
+    
+                const originalSaleIds = new Set(originalUser.contentSales.map(s => s.id));
+                const newSales = editingUser.contentSales.filter(s => !originalSaleIds.has(s.id));
+    
+                if (newSales.length > 0) {
+                    const salesCollectionRef = collection(db, "sales");
+                    newSales.forEach(sale => {
+                        const saleDoc = {
+                            userId: editingUser.id,
+                            userEmail: editingUser.email,
+                            ...sale,
+                            saleDate: new Date().toISOString(),
+                        };
+                        batch.set(doc(salesCollectionRef), saleDoc);
+                    });
+    
+                    const totalNewRevenue = newSales.reduce((acc, current) => acc + current.revenue, 0);
+                    const newBalance = (editingUser.balance || 0) + totalNewRevenue;
+                    batch.update(userRef, { balance: newBalance });
+                }
+    
+                await batch.commit();
                 setManageModalOpen(false);
             } catch (error) {
-                console.error("Error updating user: ", error);
+                console.error("Error updating user and adding sales: ", error);
                 alert("Error updating user.");
             }
         }
     };
     
     const handleAddUser = async () => {
+        const functions = getFunctions();
+        const createUser = httpsCallable(functions, 'createUser');
         try {
-            const userCredential = await createUserWithEmailAndPassword(auth, newUser.email, newUser.password);
-            const firebaseUser = userCredential.user;
-
-            const userToAdd: Omit<User, 'id'> = {
-                name: newUser.name,
+            await createUser({
                 email: newUser.email,
-                country: newUser.country,
+                password: newUser.password,
+                displayName: newUser.name,
                 role: newUser.role,
-                status: 'active',
-                lastLogin: new Date().toLocaleDateString(),
-                balance: 0,
-                contentSales: [],
-                transactions: [],
-                salesHistory: []
-            };
-
-            await setDoc(doc(db, "users", firebaseUser.uid), userToAdd);
-
+                country: newUser.country
+            });
             setNewUser({ name: '', email: '', password: '', country: '', role: 'user' });
             setAddModalOpen(false);
+            onUserAdded(); // Callback to refresh the user list
         } catch (error) {
             console.error("Error creating user: ", error);
-            alert("Error creating user.");
+            alert(`Error creating user: ${(error as any).message}`);
         }
     };
 
@@ -286,7 +306,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users }) => {
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-300">Email</label>
-                                <input type="email" value={editingUser.email} onChange={e => handleFieldChange('email', e.target.value)} className="mt-1 w-full px-3 py-2 border border-gray-700 bg-black rounded-md"/>
+                                <input type="email" value={editingUser.email} disabled className="mt-1 w-full px-3 py-2 border border-gray-700 bg-gray-800 rounded-md text-gray-400"/>
                             </div>
                              <div>
                                 <label className="block text-sm font-medium text-gray-300">Pays</label>

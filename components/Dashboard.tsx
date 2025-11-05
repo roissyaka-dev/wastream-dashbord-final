@@ -7,6 +7,7 @@ import TransactionHistoryView from './views/TransactionHistoryView';
 import PaymentSettingsView from './views/PaymentSettingsView';
 import UserManagementView from './views/UserManagementView';
 import SubmissionsAdminView from './views/SubmissionsAdminView';
+import AddSaleView from './views/AddSaleView';
 import { db } from '../firebaseConfig';
 import { collection, onSnapshot, query, where, doc, updateDoc } from 'firebase/firestore';
 
@@ -15,7 +16,7 @@ interface DashboardProps {
   onLogout: () => void;
 }
 
-type View = 'dashboard' | 'submit' | 'history' | 'payment' | 'users' | 'submissions';
+type View = 'dashboard' | 'submit' | 'history' | 'payment' | 'users' | 'submissions' | 'add-sale';
 
 const NotificationBell: React.FC<{
     notifications: Notification[];
@@ -94,13 +95,11 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
 
     let notificationsUnsubscribe: () => void;
     if (user.role === 'admin') {
-        // Admin sees all system notifications for better oversight
         notificationsUnsubscribe = onSnapshot(collection(db, 'notifications'), (snapshot) => {
             const notificationsData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Notification[];
             setNotifications(notificationsData);
         });
     } else {
-        // Regular user sees only their own notifications
         const q = query(collection(db, 'notifications'), where('userId', '==', user.id));
         notificationsUnsubscribe = onSnapshot(q, (snapshot) => {
             const notificationsData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Notification[];
@@ -117,12 +116,11 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
 
   const userNotifications = useMemo(() => {
     const relevantNotifications = user.role === 'admin' 
-        ? notifications // Admins see all notifications
+        ? notifications
         : notifications.filter(n => n.userId === user.id);
 
     return relevantNotifications.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [notifications, user.id, user.role]);
-
 
   const handleMarkNotificationsAsRead = async () => {
     const unreadNotifications = userNotifications.filter(n => !n.read);
@@ -140,15 +138,17 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
       case 'dashboard':
         return <DashboardView user={user} users={users} />;
       case 'submit':
-        return <SubmitContentView user={user} />;
+        return <SubmitContentView user={user} users={users} />;
       case 'history':
         return <TransactionHistoryView transactions={user.transactions || []} />;
       case 'payment':
-        return <PaymentSettingsView user={user} />;
+        return <PaymentSettingsView user={user} users={users} />;
       case 'users':
         return user.role === 'admin' ? <UserManagementView users={users} /> : null;
       case 'submissions':
-        return user.role === 'admin' ? <SubmissionsAdminView users={users} submissions={submissions} /> : null;
+        return user.role === 'admin' ? <SubmissionsAdminView users={users} /> : null;
+      case 'add-sale':
+        return user.role === 'admin' ? <AddSaleView users={users} submissions={submissions} adminUser={user} /> : null;
       default:
         return <DashboardView user={user} users={users} />;
     }
@@ -160,7 +160,8 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
     history: "Historique",
     payment: "Paiements",
     users: "Gestion des utilisateurs",
-    submissions: "Soumissions"
+    submissions: "Soumissions",
+    'add-sale': "Enregistrer une vente"
   };
 
   const NavItem: React.FC<{
@@ -204,6 +205,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
             <NavItem view="submit" icon={<UploadIcon />} label="Soumettre du contenu" userOnly />
             <NavItem view="history" icon={<HistoryIcon />} label="Historique" />
             <NavItem view="payment" icon={<CreditCardIcon />} label="Paiements" />
+            <NavItem view="add-sale" icon={<CreditCardIcon />} label="Enregistrer une vente" adminOnly />
             <NavItem view="submissions" icon={<DownloadIcon />} label="Soumissions" adminOnly />
             <NavItem view="users" icon={<UsersIcon />} label="Gestion des utilisateurs" adminOnly />
           </ul>
