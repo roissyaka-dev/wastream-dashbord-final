@@ -64,6 +64,7 @@ const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [view, setView] = useState<'landing' | 'login'>('landing');
   const [loading, setLoading] = useState(true);
+  const [registrationCountry, setRegistrationCountry] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
@@ -72,22 +73,21 @@ const App: React.FC = () => {
           const userDocRef = doc(db, "users", firebaseUser.uid);
           const userDoc = await getDoc(userDocRef);
 
-          const defaultUser: User = {
-            id: firebaseUser.uid,
-            name: firebaseUser.displayName || firebaseUser.email || 'Nouveau Utilisateur',
-            email: firebaseUser.email || '',
-            country: 'Inconnu',
-            role: 'user',
-            status: 'active',
-            lastLogin: new Date().toLocaleDateString(),
-            balance: 0,
-            contentSales: [],
-            transactions: [],
-            salesHistory: []
-          };
-
           if (userDoc.exists()) {
-            const completeUser = { ...defaultUser, ...userDoc.data() };
+            const userData = userDoc.data() as User;
+            const completeUser: User = {
+                id: firebaseUser.uid,
+                name: userData.name || firebaseUser.displayName || firebaseUser.email || 'Nouveau Utilisateur',
+                email: firebaseUser.email || '',
+                country: userData.country || 'Inconnu',
+                role: userData.role || 'user',
+                status: userData.status || 'active',
+                lastLogin: new Date().toLocaleDateString(),
+                balance: userData.balance ?? 0,
+                contentSales: userData.contentSales ?? [],
+                transactions: userData.transactions ?? [],
+                salesHistory: userData.salesHistory ?? []
+            };
             setCurrentUser(completeUser);
             setLoggedInUser({
               id: firebaseUser.uid,
@@ -95,7 +95,19 @@ const App: React.FC = () => {
               role: completeUser.role
             });
           } else {
-            // For new users, save the default user data with the 'user' role.
+            const defaultUser: User = {
+              id: firebaseUser.uid,
+              name: firebaseUser.displayName || firebaseUser.email || 'Nouveau Utilisateur',
+              email: firebaseUser.email || '',
+              country: registrationCountry || 'Inconnu',
+              role: 'user',
+              status: 'active',
+              lastLogin: new Date().toLocaleDateString(),
+              balance: 0,
+              contentSales: [],
+              transactions: [],
+              salesHistory: []
+            };
             await setDoc(userDocRef, defaultUser);
             setCurrentUser(defaultUser);
             setLoggedInUser({
@@ -103,10 +115,7 @@ const App: React.FC = () => {
               email: defaultUser.email,
               role: defaultUser.role
             });
-
-            if (defaultUser.email) { 
-              writeUserData(firebaseUser.uid, defaultUser.name, defaultUser.email);
-            }
+            if (registrationCountry) setRegistrationCountry(null);
           }
         } else {
           setCurrentUser(null);
@@ -122,7 +131,7 @@ const App: React.FC = () => {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [registrationCountry]);
 
   const handleLogin = async (email: string, password: string): Promise<boolean> => {
     try {
@@ -134,12 +143,14 @@ const App: React.FC = () => {
     }
   };
 
-  const handleRegister = async (email: string, password: string): Promise<boolean> => {
+  const handleRegister = async (email: string, password: string, country: string): Promise<boolean> => {
     try {
+      setRegistrationCountry(country);
       await createUserWithEmailAndPassword(auth, email, password);
       return true;
     } catch (error) {
       console.error("Firebase registration error:", error);
+      setRegistrationCountry(null);
       return false;
     }
   };

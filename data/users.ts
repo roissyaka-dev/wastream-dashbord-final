@@ -40,8 +40,8 @@ export const initialUsers: User[] = [
     balance: 1250.75,
     paymentMethod: `PayPal (alice.martin@email.com)`,
     contentSales: [
-        { id: 'CS001', title: `Cours de Cuisine : Les Pâtes`, category: `Cuisine`, sales: 50, price: 10.00, revenue: 500 },
-        { id: 'CS002', title: `Masterclass de Photographie`, category: `Photographie`, sales: 30, price: 25.03, revenue: 750.75 },
+        { id: 'CS001', title: `Cours de Cuisine : Les Pâtes`, category: `Cuisine`, sales: 50, price: 10.00, revenue: 500, contentId: 'SUB001' },
+        { id: 'CS002', title: `Masterclass de Photographie`, category: `Photographie`, sales: 30, price: 25.03, revenue: 750.75, contentId: 'SUB002' },
     ],
     transactions: [
         { id: 'TXN723984', date: `2023-10-26`, description: `Paiement mensuel`, amount: 520.50, status: 'completed' },
@@ -61,7 +61,7 @@ export const initialUsers: User[] = [
     balance: 320.00,
     paymentMethod: `IBAN: FR76 XXXX XXXX XXXX XXXX XXXX XXX`,
     contentSales: [
-        { id: 'CS003', title: `Introduction à la 3D`, category: `Design`, sales: 15, price: 21.33, revenue: 320.00 },
+        { id: 'CS003', title: `Introduction à la 3D`, category: `Design`, sales: 15, price: 21.33, revenue: 320.00, contentId: 'SUB003' },
     ],
     transactions: [
         { id: 'TXN621981', date: `2023-08-26`, description: `Paiement mensuel`, amount: 480.75, status: 'pending' },
@@ -78,6 +78,20 @@ export const initialUsers: User[] = [
     country: 'France',
     status: 'active',
     lastLogin: '2024-07-29 12:00 PM',
+    balance: 0,
+    contentSales: [],
+    transactions: [],
+    salesHistory: []
+  },
+  {
+    id: 5,
+    name: 'Gbeke Market CI',
+    email: 'gbekemarketci225@gmail.com',
+    password: 'password123',
+    role: 'user',
+    country: 'Cote d\'Ivoire',
+    status: 'active',
+    lastLogin: '2024-08-15 10:00 AM',
     balance: 0,
     contentSales: [],
     transactions: [],

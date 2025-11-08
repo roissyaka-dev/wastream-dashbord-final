@@ -11,7 +11,7 @@ interface AddSaleViewProps {
 }
 
 const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser }) => {
-    const [selectedUserId, setSelectedUserId] = useState('');
+    const [selectedUserId, setSelectedUserId] = useState<string>('');
     const [selectedContentId, setSelectedContentId] = useState('');
     const [salePrice, setSalePrice] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -21,7 +21,8 @@ const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser
 
     const userApprovedContent = useMemo(() => {
         if (!selectedUserId) return [];
-        return submissions.filter(s => s.userId === selectedUserId && s.status === 'approved');
+        // Use loose equality (==) to handle mixed types (number/string) for user IDs.
+        return submissions.filter(s => s.userId == selectedUserId && s.status === 'approved');
     }, [selectedUserId, submissions]);
 
     const handleUserChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -55,36 +56,33 @@ const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser
 
         try {
             const saleDate = new Date();
-            const userRef = doc(db, "users", selectedUserId);
-            const adminRef = doc(db, "users", adminUser.id);
-
+            
             await runTransaction(db, async (transaction) => {
+                // Correctly handle string-based Firestore IDs.
+                const userRef = doc(db, "users", String(selectedUserId));
+                const adminRef = doc(db, "users", String(adminUser.id));
+                const contentSaleRef = doc(db, `users/${selectedUserId}/contentSales`, selectedContentId);
+
                 const userDoc = await transaction.get(userRef);
                 const adminDoc = await transaction.get(adminRef);
+                const contentSaleDoc = await transaction.get(contentSaleRef);
 
                 if (!userDoc.exists() || !adminDoc.exists()) {
                     throw new Error("Utilisateur ou administrateur introuvable.");
                 }
 
                 const selectedUser = userDoc.data() as User;
-                
-                // 1. Update user's balance
                 const newBalance = (selectedUser.balance || 0) + creatorEarning;
                 transaction.update(userRef, { balance: newBalance });
 
-                // 2. Add the transaction to the user's transaction history
                 const newTransaction: Omit<Transaction, 'id'> = {
                     date: saleDate.toISOString(),
-                    type: 'sale',
-                    description: `Vente de "${selectedContent.title}"`,
+                    description: `Vente de \"${selectedContent.title}\"`,
                     amount: creatorEarning,
+                    status: 'completed',
                 };
                 const transactionRef = doc(collection(db, `users/${selectedUserId}/transactions`));
                 transaction.set(transactionRef, newTransaction);
-                
-                // 3. Update the ContentSale document
-                const contentSaleRef = doc(db, `users/${selectedUserId}/contentSales`, selectedContentId);
-                const contentSaleDoc = await transaction.get(contentSaleRef);
 
                 if (contentSaleDoc.exists()) {
                     const currentSales = contentSaleDoc.data().sales || 0;
@@ -100,26 +98,26 @@ const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser
                         category: selectedContent.category,
                         sales: 1,
                         revenue: creatorEarning,
+                        price: price
                     };
                     transaction.set(contentSaleRef, newContentSale);
                 }
 
-                // 4. Update the admin's balance with the commission
                 const currentAdminBalance = adminDoc.data().balance || 0;
                 transaction.update(adminRef, { balance: currentAdminBalance + adminCommission });
             });
 
-            // 5. Send a notification to the user
+            const userIdForDb = String(Number(selectedUserId)) === selectedUserId ? Number(selectedUserId) : selectedUserId;
             const newNotification: Omit<Notification, 'id'> = {
-                userId: selectedUserId,
-                message: `Félicitations ! Votre contenu "${selectedContent.title}" a été vendu pour ${price.toFixed(2)} $. Vos gains: ${creatorEarning.toFixed(2)} $.`,
+                userId: userIdForDb,
+                message: `Félicitations ! Votre contenu \"${selectedContent.title}\" a été vendu pour ${price.toFixed(2)} $. Vos gains: ${creatorEarning.toFixed(2)} $.`,
                 read: false,
                 timestamp: saleDate.toISOString(),
-                type: 'sale',
+                type: 'payment',
             };
             await addDoc(collection(db, 'notifications'), newNotification);
 
-            const selectedCreator = creators.find(c => c.id === selectedUserId);
+            const selectedCreator = creators.find(c => c.id == selectedUserId);
             setSuccessMessage(`Vente ajoutée avec succès pour ${selectedCreator?.name || 'l\'utilisateur'} !`);
             setSelectedUserId('');
             setSelectedContentId('');

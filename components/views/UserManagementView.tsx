@@ -40,6 +40,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUserAd
         const deepCopy = JSON.parse(JSON.stringify(userWithDefaults));
         setEditingUser(deepCopy);
         setOriginalUser(deepCopy);
+        setManageModalOpen(true);
     };
 
     const handleSaveUser = async () => {

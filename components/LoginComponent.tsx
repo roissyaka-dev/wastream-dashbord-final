@@ -3,12 +3,13 @@ import { WastreamIcon, EyeIcon, EyeSlashIcon } from './icons/Icons';
 
 interface LoginComponentProps {
   onLogin: (email: string, password: string) => Promise<boolean>;
-  onRegister: (email: string, password: string) => Promise<boolean>;
+  onRegister: (email: string, password: string, country: string) => Promise<boolean>;
 }
 
 const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin, onRegister }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [country, setCountry] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
@@ -18,7 +19,7 @@ const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin, onRegister }) 
     e.preventDefault();
     setError('');
     setIsLoading(true);
-    const success = isRegister ? await onRegister(email, password) : await onLogin(email, password);
+    const success = isRegister ? await onRegister(email, password, country) : await onLogin(email, password);
     if (!success) {
       setError(isRegister ? "Erreur d'inscription." : "Email ou mot de passe incorrect.");
       setIsLoading(false);
@@ -41,11 +42,7 @@ const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin, onRegister }) 
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           <div className="rounded-md shadow-sm -space-y-px">
-            <div>
-              <label htmlFor="email-address" className="sr-only">
-                Adresse email
-              </label>
-              <input
+            <input
                 id="email-address"
                 name="email"
                 type="email"
@@ -56,12 +53,20 @@ const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin, onRegister }) 
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
-            </div>
-            <div>
-              <label htmlFor="password" className="sr-only">
-                Mot de passe
-              </label>
-              <div className="relative">
+            {isRegister && (
+                <input
+                  id="country"
+                  name="country"
+                  type="text"
+                  autoComplete="country"
+                  required
+                  className="appearance-none rounded-none relative block w-full px-3 py-3 border border-gray-700 bg-black text-gray-300 placeholder-gray-500 focus:outline-none focus:ring-yellow-500 focus:border-yellow-500 focus:z-10 sm:text-sm"
+                  placeholder="Pays"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                />
+            )}
+            <div className="relative">
                 <input
                   id="password"
                   name="password"
@@ -86,7 +91,6 @@ const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin, onRegister }) 
                     )}
                 </button>
               </div>
-            </div>
           </div>
           
           {error && <p className="text-sm text-red-400 text-center">{error}</p>}
@@ -115,4 +119,4 @@ const LoginComponent: React.FC<LoginComponentProps> = ({ onLogin, onRegister }) 
   );
 };
 
-export default LoginComponent;
+export default LoginComponent; 

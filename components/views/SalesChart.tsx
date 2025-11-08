@@ -1,19 +1,33 @@
 import React from 'react';
-import { SalesDataPoint } from '../../types';
 
-interface SalesChartProps {
-  data: SalesDataPoint[];
-  timePeriod?: 'daily' | 'monthly';
-}
+const SalesChart: React.FC<{ data: any[] }> = ({ data }) => {
 
-const SalesChart: React.FC<SalesChartProps> = ({ data, timePeriod = 'daily' }) => {
+  const processData = (rawData: any[]) => {
+    if (!rawData || rawData.length === 0) return [];
 
-  // CRITICAL FIX: Sanitize the data. The component was crashing when `sales` or `date`
-  // properties were null or undefined in the data array. This filter ensures that
-  // we only process valid data points, preventing the SVG rendering crash.
-  const validData = (data || []).filter(d => d && d.date != null && typeof d.sales === 'number');
+    const salesByDate: { [key: string]: { total: number; count: number } } = {};
 
-  if (validData.length === 0) {
+    rawData.forEach(sale => {
+        // Ensure the date and amount are valid before processing
+        if(sale && sale.date && sale.date._seconds && typeof sale.amount === 'number') {
+            const date = new Date(sale.date._seconds * 1000).toISOString().split('T')[0];
+            if (!salesByDate[date]) {
+                salesByDate[date] = { total: 0, count: 0 };
+            }
+            salesByDate[date].total += sale.amount;
+            salesByDate[date].count++;
+        }
+    });
+
+    return Object.entries(salesByDate).map(([date, values]) => ({
+        date,
+        amount: values.total
+    })).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  };
+
+  const chartData = processData(data);
+
+  if (chartData.length === 0) {
     return <div className="flex items-center justify-center h-full text-gray-500">Pas de données de ventes disponibles.</div>;
   }
   
@@ -21,28 +35,28 @@ const SalesChart: React.FC<SalesChartProps> = ({ data, timePeriod = 'daily' }) =
   const height = 200;
   const padding = 20;
   
-  const maxSales = Math.max(...validData.map(d => d.sales), 0) || 1;
+  const maxAmount = Math.max(...chartData.map(d => d.amount), 0) || 1;
   
   const getX = (index: number) => {
-    if (validData.length === 1) {
+    if (chartData.length === 1) {
         return padding;
     }
-    return padding + (index / (validData.length - 1)) * (width - padding * 2);
+    return padding + (index / (chartData.length - 1)) * (width - padding * 2);
   };
 
-  const getY = (sales: number) => {
-    return height - padding - (sales / maxSales) * (height - padding * 2);
+  const getY = (amount: number) => {
+    return height - padding - (amount / maxAmount) * (height - padding * 2);
   };
 
-  const linePath = validData.length > 1 ? validData.map((d, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(d.sales)}`).join(' ') : '';
+  const linePath = chartData.length > 1 ? chartData.map((d, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(d.amount)}`).join(' ') : '';
 
-  const areaPath = validData.length > 1 ? `${linePath} L ${getX(validData.length - 1)} ${height - padding} L ${getX(0)} ${height - padding} Z` : '';
+  const areaPath = chartData.length > 1 ? `${linePath} L ${getX(chartData.length - 1)} ${height - padding} L ${getX(0)} ${height - padding} Z` : '';
   
-  const yAxisLabels = [0, maxSales / 2, maxSales];
+  const yAxisLabels = [0, maxAmount / 2, maxAmount];
     
-  const xAxisLabels = validData.length > 2
-    ? [validData[0], validData[Math.floor(validData.length / 2)], validData[validData.length - 1]]
-    : validData;
+  const xAxisLabels = chartData.length > 2
+    ? [chartData[0], chartData[Math.floor(chartData.length / 2)], chartData[chartData.length - 1]]
+    : chartData;
 
   const formatLabel = (label: number): string => {
     if (label >= 1_000_000) return `${(label / 1_000_000).toFixed(1)}M`;
@@ -81,8 +95,8 @@ const SalesChart: React.FC<SalesChartProps> = ({ data, timePeriod = 'daily' }) =
       {linePath && <path d={linePath} fill="none" stroke="#facc15" strokeWidth="2" />}
 
       {/* Points */}
-      {validData.map((d, i) => (
-         <circle key={`point-${i}`} cx={getX(i)} cy={getY(d.sales)} r="3" fill="#facc15" stroke="#1f2937" strokeWidth="1"/>
+      {chartData.map((d, i) => (
+         <circle key={`point-${i}`} cx={getX(i)} cy={getY(d.amount)} r="3" fill="#facc15" stroke="#1f2937" strokeWidth="1"/>
       ))}
 
       {/* Y-Axis Labels */}
@@ -101,13 +115,11 @@ const SalesChart: React.FC<SalesChartProps> = ({ data, timePeriod = 'daily' }) =
 
       {/* X-Axis Labels */}
        {xAxisLabels.map((d, i) => {
-           let index = validData.findIndex(item => item.date === d.date);
+           let index = chartData.findIndex(item => item.date === d.date);
            const date = new Date(d.date);
            date.setUTCHours(12);
            
-           const formattedDate = timePeriod === 'monthly'
-              ? date.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' })
-              : date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+           const formattedDate = date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
             return (
                 <text
