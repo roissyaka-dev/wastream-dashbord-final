@@ -2,7 +2,6 @@
 import * as admin from "firebase-admin";
 import { https, config, firestore } from "firebase-functions";
 import * as nodemailer from "nodemailer";
-import { getAdminDashboardStats, getSalesChartData } from "./admin";
 
 admin.initializeApp();
 
@@ -111,24 +110,82 @@ export const sendEmailOnNewContent = firestore
         }
     });
 
-// Admin dashboard functions
-export const adminDashboardStats = https.onCall(async (data, context) => {
-    if (context.auth?.token.role !== "admin") {
-        throw new https.HttpsError(
-            "permission-denied",
-            "The function must be called by an admin."
-        );
-    }
-    return await getAdminDashboardStats();
-});
 
-export const salesChartData = https.onCall(async (data, context) => {
-    if (context.auth?.token.role !== "admin") {
-        throw new https.HttpsError(
-            "permission-denied",
-            "The function must be called by an admin."
-        );
+    export async function getAdminDashboardStats() {
+        try {
+            const usersSnapshot = await db.collection('users').get();
+            const contentSnapshot = await db.collection('content').get();
+            const transactionsSnapshot = await db.collection('transactions').where('status', '==', 'completed').get();
+    
+            let totalRevenue = 0;
+            transactionsSnapshot.forEach(doc => {
+                totalRevenue += doc.data().amount;
+            });
+    
+            const creatorsBalance = await getTotalCreatorsBalance();
+            const platformBalance = totalRevenue - creatorsBalance;
+    
+            return {
+                totalUsers: usersSnapshot.size,
+                totalCreators: await getTotalCreators(),
+                totalSubmissions: contentSnapshot.size,
+                totalSales: transactionsSnapshot.size, 
+                totalRevenue: totalRevenue,
+                creatorsBalance: creatorsBalance,
+                platformBalance: platformBalance
+            };
+        } catch (error) {
+            console.error("Error fetching admin dashboard stats:", error);
+            throw new Error('Failed to fetch admin dashboard stats');
+        }
     }
-    const { filter } = data;
-    return await getSalesChartData(filter);
-});
+    
+    async function getTotalCreators() {
+        const snapshot = await db.collection('users').where('role', '==', 'user').get();
+        return snapshot.size;
+    }
+    
+    async function getTotalCreatorsBalance() {
+        const snapshot = await db.collection('users').where('role', '==', 'user').get();
+        let totalBalance = 0;
+        snapshot.forEach(doc => {
+            totalBalance += doc.data().balance || 0;
+        });
+        return totalBalance;
+    }
+    
+    export async function getSalesChartData(filter: string) {
+        let query = db.collection('transactions').where('status', '==', 'completed');
+    
+        const now = new Date();
+        let startDate: Date;
+    
+        if (filter.includes('days')) {
+            const days = parseInt(filter);
+            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+        } else {
+            // Monthly filter
+            startDate = new Date(now.getFullYear(), parseInt(filter), 1);
+        }
+    
+        query = query.where('date', '>=', startDate.toISOString());
+    
+        try {
+            const snapshot = await query.get();
+            const salesByDate: { [key: string]: number } = {};
+    
+            snapshot.forEach(doc => {
+                const transaction = doc.data();
+                const date = new Date(transaction.date).toLocaleDateString();
+                salesByDate[date] = (salesByDate[date] || 0) + transaction.amount;
+            });
+    
+            return Object.keys(salesByDate).map(date => ({
+                date,
+                sales: salesByDate[date],
+            }));
+        } catch (error) {
+            console.error("Error fetching sales chart data:", error);
+            throw new Error('Failed to fetch sales chart data');
+        }
+    }

@@ -196,7 +196,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUserAd
                   <td className="px-6 py-4">{user.email}</td>
                   <td className="px-6 py-4">{user.country}</td>
                   <td className="px-6 py-4 capitalize">{user.role}</td>
-                  <td className="px-6 py-4">€{(user.balance ?? 0).toFixed(2)}</td>
+                  <td className="px-6 py-4">${(user.balance ?? 0).toFixed(2)}</td>
                   <td className="px-6 py-4">
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${user.status === 'active' ? 'bg-green-500/20 text-green-400' : 'bg-amber-500/20 text-amber-400'}`}>
                       {getStatusText(user.status)}
@@ -236,7 +236,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUserAd
                         </div>
                         <div>
                             <p className="text-gray-500">Solde</p>
-                            <p className="text-gray-300">€{(user.balance ?? 0).toFixed(2)}</p>
+                            <p className="text-gray-300">${(user.balance ?? 0).toFixed(2)}</p>
                         </div>
                     </div>
                     <div className="mt-4 pt-4 border-t border-gray-700 text-right">
@@ -321,7 +321,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUserAd
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-300">Solde (€)</label>
+                                <label className="block text-sm font-medium text-gray-300">Solde ($)</label>
                                 <input type="number" value={editingUser.balance} onChange={e => handleFieldChange('balance', parseFloat(e.target.value))} className="mt-1 w-full px-3 py-2 border border-gray-700 bg-black rounded-md"/>
                             </div>
                              <div>
@@ -341,7 +341,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUserAd
                                 <div key={sale.id} className="flex items-center justify-between p-2 border-b border-gray-800 last:border-b-0">
                                     <div className="text-sm">
                                         <p className="text-white font-medium">{sale.title}</p>
-                                        <p className="text-gray-400">{`${sale.sales} ventes @ €${sale.price.toFixed(2)} · Total: €${sale.revenue.toFixed(2)}`}</p>
+                                        <p className="text-gray-400">{`${sale.sales} ventes @ $${sale.price.toFixed(2)} · Total: $${sale.revenue.toFixed(2)}`}</p>
                                     </div>
                                     <button onClick={() => removeContentSale(sale.id)}><TrashIcon className="h-5 w-5 text-gray-500 hover:text-red-500"/></button>
                                 </div>
@@ -363,7 +363,7 @@ const UserManagementView: React.FC<UserManagementViewProps> = ({ users, onUserAd
                                 <div key={txn.id} className="flex items-center justify-between p-2 border-b border-gray-800 last:border-b-0">
                                     <div className="text-sm">
                                         <p className="text-white font-medium">{txn.description}</p>
-                                        <p className="text-gray-400">{`${txn.date} · €${txn.amount.toFixed(2)} · ${txn.status}`}</p>
+                                        <p className="text-gray-400">{`${txn.date} · $${txn.amount.toFixed(2)} · ${txn.status}`}</p>
                                     </div>
                                     <button onClick={() => removeTransaction(txn.id)}><TrashIcon className="h-5 w-5 text-gray-500 hover:text-red-500"/></button>
                                 </div>

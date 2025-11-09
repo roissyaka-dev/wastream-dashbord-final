@@ -13,7 +13,7 @@ call npm install
 
 REM Deploie les fonctions sur le bon projet
 echo --- Etape 2/2 : Deploiement sur Firebase...
-call firebase deploy --only functions --project wasstream-tv-44805707-36afe
+call firebase deploy --only functions --project wastream-tv-44805707-36afe
 
 echo ---
 echo ---

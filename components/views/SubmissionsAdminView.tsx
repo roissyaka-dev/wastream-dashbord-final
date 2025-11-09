@@ -106,12 +106,15 @@ const SubmissionsAdminView: React.FC<SubmissionsAdminViewProps> = ({ users }) =>
             await updateDoc(submissionRef, updatedData);
 
             if (statusChanged) {
-                const message = adminDecision === 'approved' 
-                    ? `Votre soumission "${selectedSubmission.title}" a été validée.`
-                    : `Votre soumission "${selectedSubmission.title}" a été refusée.`;
+                let message = '';
+                if (adminDecision === 'approved') {
+                    message = `Votre soumission "${selectedSubmission.title}" a été validée.`
+                } else { // rejected
+                    message = `Votre soumission "${selectedSubmission.title}" a été refusée. Raison : ${rejectionReason || 'Non spécifiée'}`;
+                }
 
                 const newNotification: Omit<Notification, 'id'> = {
-                    userId: selectedSubmission.userId,
+                    userId: selectedSubmission.userId, // Ensure notification goes to the content creator
                     message: message,
                     read: false,
                     timestamp: new Date().toISOString(),

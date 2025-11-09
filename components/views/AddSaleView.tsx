@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { User, ContentSubmission, Notification, Transaction, ContentSale } from '../../types';
+import { User, ContentSubmission, Notification, Transaction, Sale } from '../../types'; // Import Sale type
 import { db } from '../../firebaseConfig';
-import { collection, addDoc, doc, updateDoc, getDoc, runTransaction } from 'firebase/firestore';
+import { collection, addDoc, doc, updateDoc, arrayUnion, runTransaction } from 'firebase/firestore'; // Import arrayUnion
 import { CreditCardIcon } from '../icons/Icons';
 
 interface AddSaleViewProps {
@@ -12,7 +12,7 @@ interface AddSaleViewProps {
 
 const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser }) => {
     const [selectedUserId, setSelectedUserId] = useState<string>('');
-    const [selectedContentId, setSelectedContentId] = useState('');
+    const [selectedContentId, setSelectedContentId] = useState<string>('');
     const [salePrice, setSalePrice] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [successMessage, setSuccessMessage] = useState('');
@@ -21,13 +21,12 @@ const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser
 
     const userApprovedContent = useMemo(() => {
         if (!selectedUserId) return [];
-        // Use loose equality (==) to handle mixed types (number/string) for user IDs.
         return submissions.filter(s => s.userId == selectedUserId && s.status === 'approved');
     }, [selectedUserId, submissions]);
 
     const handleUserChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
         setSelectedUserId(e.target.value);
-        setSelectedContentId(''); // Reset content selection when user changes
+        setSelectedContentId('');
     };
 
     const isFormValid = () => selectedUserId && selectedContentId && salePrice && parseFloat(salePrice) > 0;
@@ -57,8 +56,8 @@ const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser
         try {
             const saleDate = new Date();
             
+            // CRITICAL FIX: Update salesHistory along with the balance in one transaction.
             await runTransaction(db, async (transaction) => {
-                // Correctly handle string-based Firestore IDs.
                 const userRef = doc(db, "users", String(selectedUserId));
                 const adminRef = doc(db, "users", String(adminUser.id));
                 const contentSaleRef = doc(db, `users/${selectedUserId}/contentSales`, selectedContentId);
@@ -73,18 +72,31 @@ const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser
 
                 const selectedUser = userDoc.data() as User;
                 const newBalance = (selectedUser.balance || 0) + creatorEarning;
-                transaction.update(userRef, { balance: newBalance });
+                
+                const newSale: Sale = {
+                    id: doc(collection(db, 'sales')).id, // Generate a unique ID for the sale
+                    date: saleDate.toISOString(),
+                    contentTitle: selectedContent.title,
+                    price: price, // This is the full price of the sale
+                    earning: creatorEarning, // This is the creator's cut
+                };
+
+                // Atomically update balance and sales history
+                transaction.update(userRef, { 
+                    balance: newBalance, 
+                    salesHistory: arrayUnion(newSale) 
+                });
 
                 const newTransaction: Omit<Transaction, 'id'> = {
                     date: saleDate.toISOString(),
-                    description: `Vente de \"${selectedContent.title}\"`,
+                    description: `Vente de \"${selectedContent.title}\"`, 
                     amount: creatorEarning,
                     status: 'completed',
                 };
                 const transactionRef = doc(collection(db, `users/${selectedUserId}/transactions`));
                 transaction.set(transactionRef, newTransaction);
 
-                if (contentSaleDoc.exists()) {
+                 if (contentSaleDoc.exists()) {
                     const currentSales = contentSaleDoc.data().sales || 0;
                     const currentRevenue = contentSaleDoc.data().revenue || 0;
                     transaction.update(contentSaleRef, {
@@ -92,24 +104,22 @@ const AddSaleView: React.FC<AddSaleViewProps> = ({ users, submissions, adminUser
                         revenue: currentRevenue + creatorEarning,
                     });
                 } else {
-                    const newContentSale: Omit<ContentSale, 'id'> = {
+                    transaction.set(contentSaleRef, {
                         contentId: selectedContentId,
                         title: selectedContent.title,
                         category: selectedContent.category,
                         sales: 1,
                         revenue: creatorEarning,
                         price: price
-                    };
-                    transaction.set(contentSaleRef, newContentSale);
+                    });
                 }
 
                 const currentAdminBalance = adminDoc.data().balance || 0;
                 transaction.update(adminRef, { balance: currentAdminBalance + adminCommission });
             });
 
-            const userIdForDb = String(Number(selectedUserId)) === selectedUserId ? Number(selectedUserId) : selectedUserId;
             const newNotification: Omit<Notification, 'id'> = {
-                userId: userIdForDb,
+                userId: selectedUserId,
                 message: `Félicitations ! Votre contenu \"${selectedContent.title}\" a été vendu pour ${price.toFixed(2)} $. Vos gains: ${creatorEarning.toFixed(2)} $.`,
                 read: false,
                 timestamp: saleDate.toISOString(),

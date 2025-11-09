@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { User, ContentSubmission, Notification } from '../types';
-import { LogoutIcon, CreditCardIcon, HistoryIcon, UploadIcon, UsersIcon, WastreamIcon, DownloadIcon, BellIcon } from './icons/Icons';
+import { User, ContentSubmission, Notification, Sale, Transaction } from '../types';
+import { LogoutIcon, CreditCardIcon, HistoryIcon, UploadIcon, UsersIcon, WastreamIcon, DownloadIcon, BellIcon, ChevronRightIcon, BanknoteIcon } from './icons/Icons';
 import DashboardView from './views/DashboardView';
 import SubmitContentView from './views/SubmitContentView';
 import TransactionHistoryView from './views/TransactionHistoryView';
@@ -8,6 +8,7 @@ import PaymentSettingsView from './views/PaymentSettingsView';
 import UserManagementView from './views/UserManagementView';
 import SubmissionsAdminView from './views/SubmissionsAdminView';
 import AddSaleView from './views/AddSaleView';
+import FinancesView from './views/FinancesView';
 import { db } from '../firebaseConfig';
 import { collection, onSnapshot, query, where, doc, updateDoc } from 'firebase/firestore';
 
@@ -16,7 +17,7 @@ interface DashboardProps {
   onLogout: () => void;
 }
 
-type View = 'dashboard' | 'submit' | 'history' | 'payment' | 'users' | 'submissions' | 'add-sale';
+type View = 'dashboard' | 'submit' | 'history' | 'payment' | 'finances' | 'users' | 'submissions' | 'add-sale';
 
 const NotificationBell: React.FC<{
     notifications: Notification[];
@@ -75,94 +76,146 @@ const NotificationBell: React.FC<{
     );
 };
 
+interface UserDashboardViewProps {
+    user: User;
+    onNavigate: (view: View) => void;
+}
+
+const UserDashboardView: React.FC<UserDashboardViewProps> = ({ user, onNavigate }) => {
+    const recentHistory = useMemo(() => {
+        const mappedSales = (user.salesHistory || []).map(sale => ({ id: sale.id, date: sale.date, description: `Vente: ${sale.contentTitle}`, amount: sale.earning, type: 'Vente' as const }));
+        const mappedTransactions = (user.transactions || []).map(trans => ({ ...trans, type: 'Transaction' as const }));
+        return [...mappedSales, ...mappedTransactions]
+            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+            .slice(0, 3);
+    }, [user.salesHistory, user.transactions]);
+
+    return (
+        <div className="space-y-6">
+            <div className="bg-gray-800 p-6 rounded-lg flex flex-col items-center justify-center text-center">
+                <h3 className="text-lg font-semibold text-white mb-4">Action Rapide</h3>
+                <button onClick={() => onNavigate('submit')} className="bg-yellow-500 text-gray-900 font-bold py-3 px-8 rounded-lg hover:bg-yellow-400 transition-colors duration-200 flex items-center shadow-lg transform hover:scale-105">
+                    <UploadIcon className="h-6 w-6 me-3" />
+                    Soumettre un nouveau contenu
+                </button>
+            </div>
+
+            <div onClick={() => onNavigate('history')} className="bg-gray-800 p-6 rounded-lg hover:bg-gray-700/50 cursor-pointer transition-colors">
+                <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-lg font-semibold text-white">Historique Récent</h3>
+                    <span className="text-sm text-yellow-400 font-semibold flex items-center">Voir tout <ChevronRightIcon className="h-4 w-4 ms-1" /></span>
+                </div>
+                <div className="space-y-3">
+                    {recentHistory.length > 0 ? recentHistory.map(item => (
+                        <div key={item.id} className="flex justify-between items-center text-sm p-2 bg-gray-900/50 rounded-md">
+                            <span className="text-gray-300 truncate pr-4">{item.description}</span>
+                            <span className={`font-semibold whitespace-nowrap ${item.type === 'Vente' ? 'text-green-400' : 'text-yellow-400'}`}>${item.amount.toFixed(2)}</span>
+                        </div>
+                    )) : (
+                        <p className="text-gray-400 text-sm">Aucune transaction récente.</p>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+
 const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
   const [activeView, setActiveView] = useState<View>('dashboard');
   const [isSidebarOpen, setSidebarOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User>(user);
   const [users, setUsers] = useState<User[]>([]);
   const [submissions, setSubmissions] = useState<ContentSubmission[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   useEffect(() => {
-    const usersUnsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
-        const usersData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as User[];
-        setUsers(usersData);
+    if (!user.id) return;
+    const userDocRef = doc(db, 'users', user.id);
+    const unsubscribe = onSnapshot(userDocRef, (doc) => {
+      if (doc.exists()) setCurrentUser({ id: doc.id, ...doc.data() } as User);
     });
+    return () => unsubscribe();
+  }, [user.id]);
+  
+  useEffect(() => {
+    if (!currentUser.id) return;
 
-    const submissionsUnsubscribe = onSnapshot(collection(db, 'submissions'), (snapshot) => {
-        const submissionsData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as ContentSubmission[];
-        setSubmissions(submissionsData);
-    });
+    let usersUnsubscribe = () => {};
+    let submissionsUnsubscribe = () => {};
+    let notificationsUnsubscribe = () => {};
 
-    let notificationsUnsubscribe: () => void;
-    if (user.role === 'admin') {
-        notificationsUnsubscribe = onSnapshot(collection(db, 'notifications'), (snapshot) => {
-            const notificationsData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Notification[];
-            setNotifications(notificationsData);
-        });
+    if (currentUser.role === 'admin') {
+      const usersQuery = query(collection(db, 'users'));
+      usersUnsubscribe = onSnapshot(usersQuery, (snapshot) => {
+        setUsers(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as User[]);
+      });
+
+      const submissionsQuery = query(collection(db, 'submissions'));
+      submissionsUnsubscribe = onSnapshot(submissionsQuery, (snapshot) => {
+        setSubmissions(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as ContentSubmission[]);
+      });
+
+      const notifQuery = query(collection(db, 'notifications'));
+      notificationsUnsubscribe = onSnapshot(notifQuery, (snapshot) => {
+        setNotifications(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Notification)));
+      });
     } else {
-        const q = query(collection(db, 'notifications'), where('userId', '==', user.id));
-        notificationsUnsubscribe = onSnapshot(q, (snapshot) => {
-            const notificationsData = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Notification[];
-            setNotifications(notificationsData);
-        });
+      setUsers([]);
+      setSubmissions([]);
+      const notifQuery = query(collection(db, 'notifications'), where('userId', '==', currentUser.id));
+      notificationsUnsubscribe = onSnapshot(notifQuery, (snapshot) => {
+        setNotifications(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as Notification)));
+      });
     }
 
     return () => {
-        usersUnsubscribe();
-        submissionsUnsubscribe();
-        notificationsUnsubscribe();
+      usersUnsubscribe();
+      submissionsUnsubscribe();
+      notificationsUnsubscribe();
     };
-  }, [user.id, user.role]);
+  }, [currentUser.id, currentUser.role]);
 
   const userNotifications = useMemo(() => {
-    const relevantNotifications = user.role === 'admin' 
-        ? notifications
-        : notifications.filter(n => n.userId === user.id);
-
-    return relevantNotifications.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  }, [notifications, user.id, user.role]);
+    return notifications.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [notifications]);
 
   const handleMarkNotificationsAsRead = async () => {
-    const unreadNotifications = userNotifications.filter(n => !n.read);
-    if (unreadNotifications.length === 0) return;
-    
-    const updates = unreadNotifications.map(n => {
-        const notifRef = doc(db, 'notifications', n.id);
-        return updateDoc(notifRef, { read: true });
-    });
-    await Promise.all(updates);
+    const unread = userNotifications.filter(n => !n.read && n.id);
+    if (unread.length === 0) return;
+    try {
+        await Promise.all(unread.map(n => updateDoc(doc(db, 'notifications', n.id), { read: true })));
+    } catch (error) { console.error("Error marking notifications as read:", error); }
   };
 
   const renderView = () => {
     switch (activeView) {
       case 'dashboard':
-        return <DashboardView user={user} users={users} />;
+        return currentUser.role === 'admin' 
+            ? <DashboardView user={currentUser} users={users} />
+            : <UserDashboardView user={currentUser} onNavigate={setActiveView} />;
       case 'submit':
-        return <SubmitContentView user={user} users={users} />;
+        return <SubmitContentView user={currentUser} users={users} />;
+      case 'finances':
+        return <FinancesView user={currentUser} />;
       case 'history':
-        return <TransactionHistoryView transactions={user.transactions || []} />;
+        return <TransactionHistoryView transactions={currentUser.transactions || []} salesHistory={currentUser.salesHistory || []} />;
       case 'payment':
-        return <PaymentSettingsView user={user} users={users} />;
+        return <PaymentSettingsView user={currentUser} users={users} />;
       case 'users':
-        return user.role === 'admin' ? <UserManagementView users={users} /> : null;
+        return currentUser.role === 'admin' ? <UserManagementView users={users} onUserAdded={() => {}} /> : null;
       case 'submissions':
-        return user.role === 'admin' ? <SubmissionsAdminView users={users} /> : null;
+        return currentUser.role === 'admin' ? <SubmissionsAdminView users={users} /> : null;
       case 'add-sale':
-        return user.role === 'admin' ? <AddSaleView users={users} submissions={submissions} adminUser={user} /> : null;
+        return currentUser.role === 'admin' ? <AddSaleView users={users} submissions={submissions} adminUser={currentUser} /> : null;
       default:
-        return <DashboardView user={user} users={users} />;
+        return currentUser.role === 'admin' 
+            ? <DashboardView user={currentUser} users={users} />
+            : <UserDashboardView user={currentUser} onNavigate={setActiveView} />;
     }
   };
   
-  const viewTitles: Record<View, string> = {
-    dashboard: "Tableau de bord",
-    submit: "Soumettre du contenu",
-    history: "Historique",
-    payment: "Paiements",
-    users: "Gestion des utilisateurs",
-    submissions: "Soumissions",
-    'add-sale': "Enregistrer une vente"
-  };
+  const viewTitles: Record<View, string> = { dashboard: "Tableau de bord", finances: "Finances", submit: "Soumettre du contenu", history: "Historique", payment: "Paiements", users: "Gestion des utilisateurs", submissions: "Soumissions", 'add-sale': "Enregistrer une vente" };
 
   const NavItem: React.FC<{
     view: View;
@@ -171,20 +224,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
     adminOnly?: boolean;
     userOnly?: boolean;
   }> = ({ view, icon, label, adminOnly, userOnly }) => {
-    if (adminOnly && user.role !== 'admin') return null;
-    if (userOnly && user.role !== 'user') return null;
-
-     const commonProps = {
-        onClick: () => {
-          setActiveView(view);
-          setSidebarOpen(false);
-        },
-        className: `flex items-center w-full p-3 rounded-lg text-gray-300 hover:bg-gray-700 group ${activeView === view ? 'bg-gray-800 text-yellow-400' : ''}`,
-    };
-
+    if ((adminOnly && currentUser.role !== 'admin') || (userOnly && currentUser.role !== 'user')) return null;
     return (
         <li>
-            <button {...commonProps}>
+            <button onClick={() => { setActiveView(view); setSidebarOpen(false); }} className={`flex items-center w-full p-3 rounded-lg text-gray-300 hover:bg-gray-700 group ${activeView === view ? 'bg-gray-800 text-yellow-400' : ''}`}>
                 {React.cloneElement(icon, { className: `h-6 w-6 text-gray-400 group-hover:text-yellow-400 transition-colors duration-200 ${activeView === view ? 'text-yellow-400' : ''}` })}
                 <span className="ms-3">{label}</span>
             </button>
@@ -202,6 +245,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
         <div className="flex-grow overflow-y-auto py-4 px-3">
           <ul className="space-y-2 font-medium">
             <NavItem view="dashboard" icon={<WastreamIcon />} label="Tableau de bord" />
+            <NavItem view="finances" icon={<BanknoteIcon />} label="Finances" userOnly />
             <NavItem view="submit" icon={<UploadIcon />} label="Soumettre du contenu" userOnly />
             <NavItem view="history" icon={<HistoryIcon />} label="Historique" />
             <NavItem view="payment" icon={<CreditCardIcon />} label="Paiements" />
@@ -212,12 +256,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user, onLogout }) => {
         </div>
         <div className="p-4 border-t border-gray-800 flex-shrink-0">
              <div className="flex items-center space-x-3 mb-3 mt-3">
-                <div className="w-10 h-10 rounded-full bg-yellow-500 flex items-center justify-center font-bold text-gray-900">
-                    {(user.name || '?').charAt(0).toUpperCase()}
-                </div>
+                <div className="w-10 h-10 rounded-full bg-yellow-500 flex items-center justify-center font-bold text-gray-900">{(currentUser.name || '?').charAt(0).toUpperCase()}</div>
                 <div className="text-left overflow-hidden">
-                    <div className="font-medium text-white truncate">{user.name || 'Utilisateur'}</div>
-                    <div className="text-sm text-gray-400 truncate">{user.email}</div>
+                    <div className="font-medium text-white truncate">{currentUser.name || 'Utilisateur'}</div>
+                    <div className="text-sm text-gray-400 truncate">{currentUser.email}</div>
                 </div>
             </div>
              <button onClick={onLogout} className="flex items-center w-full p-3 mt-2 rounded-lg text-gray-300 hover:bg-red-800/50 hover:text-red-300 group transition-colors duration-200">

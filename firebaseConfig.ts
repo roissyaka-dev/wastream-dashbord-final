@@ -10,7 +10,7 @@ const firebaseConfig = {
   apiKey: "AIzaSyDDoljLSCfmTouxncKgVWOjwUsdsC5s9KU",
   authDomain: "wastream-tv-44805707-36afe.firebaseapp.com",
   projectId: "wastream-tv-44805707-36afe",
-  storageBucket: "wastream-tv-44805707-36afe.firebasestorage.app",
+  storageBucket: "wastream-tv-44805707-36afe.appspot.com",
   messagingSenderId: "498588709803",
   appId: "1:498588709803:web:865fc35fde346cf38698ee",
   databaseURL: "https://wastream-tv-44805707-36afe-default-rtdb.firebaseio.com"

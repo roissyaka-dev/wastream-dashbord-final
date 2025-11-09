@@ -40,7 +40,6 @@ const DashboardView: React.FC = () => {
 
   const displayStats = [
     { name: "Nombre total d'utilisateurs", value: stats?.totalUsers || 0, icon: UsersIcon },
-    { name: "Solde du mois (créateurs)", value: `$${(stats?.creatorsBalance || 0).toFixed(2)}`, icon: BanknoteIcon },
     { name: "Solde du mois (Plateforme)", value: `$${(stats?.platformBalance || 0).toFixed(2)}`, icon: BanknoteIcon },
     { name: "Ventes totales (unités)", value: stats?.totalSales || 0, icon: TrendingUpIcon },
     { name: "Revenu total", value: `$${(stats?.totalRevenue || 0).toFixed(2)}`, icon: CreditCardIcon },
@@ -48,7 +47,8 @@ const DashboardView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+      <h1 className="text-2xl font-bold text-white">Bienvenue!</h1>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {displayStats.map((stat, index) => (
           <div key={index} className="bg-gray-900 rounded-xl shadow-lg p-5 flex items-center space-x-4">
             <div className="flex-shrink-0">
@@ -68,8 +68,8 @@ const DashboardView: React.FC = () => {
                 <ChartBarIcon className="h-6 w-6 text-yellow-400" />
                 <h2 className="text-xl font-semibold text-white">Ventes et revenus</h2>
             </div>
-            <select 
-                value={chartFilter} 
+            <select
+                value={chartFilter}
                 onChange={(e) => setChartFilter(e.target.value)}
                 className="bg-gray-800 text-white rounded-md px-3 py-1">
                 <option value="7days">7 derniers jours</option>
