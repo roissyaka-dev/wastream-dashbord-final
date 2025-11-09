@@ -92,6 +92,7 @@ const UserDashboardView: React.FC<UserDashboardViewProps> = ({ user, onNavigate 
 
     return (
         <div className="space-y-6">
+             <h1 className="text-2xl font-bold text-white">Bienvenue, {user.name}!</h1>
             <div className="bg-gray-800 p-6 rounded-lg flex flex-col items-center justify-center text-center">
                 <h3 className="text-lg font-semibold text-white mb-4">Action Rapide</h3>
                 <button onClick={() => onNavigate('submit')} className="bg-yellow-500 text-gray-900 font-bold py-3 px-8 rounded-lg hover:bg-yellow-400 transition-colors duration-200 flex items-center shadow-lg transform hover:scale-105">

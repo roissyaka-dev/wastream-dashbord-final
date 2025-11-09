@@ -3,11 +3,17 @@ import { functions } from '../../firebaseConfig'; // Adjust the import path as n
 import { httpsCallable } from 'firebase/functions';
 import { ChartBarIcon, BanknoteIcon, CreditCardIcon, TrendingUpIcon, UsersIcon } from '../icons/Icons';
 import SalesChart from './SalesChart';
+import { User } from '../../types'; // Import the User type
 
 const adminDashboardStats = httpsCallable(functions, 'adminDashboardStats');
 const salesChartData = httpsCallable(functions, 'salesChartData');
 
-const DashboardView: React.FC = () => {
+interface DashboardViewProps {
+  user: User;
+  users: User[];
+}
+
+const DashboardView: React.FC<DashboardViewProps> = ({ user, users }) => {
   const [stats, setStats] = useState<any>(null);
   const [chartData, setChartData] = useState<any[]>([]);
   const [chartFilter, setChartFilter] = useState<string>('30days');
@@ -47,7 +53,7 @@ const DashboardView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-white">Bienvenue!</h1>
+      <h1 className="text-2xl font-bold text-white">Bienvenue, {user.name}!</h1>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {displayStats.map((stat, index) => (
           <div key={index} className="bg-gray-900 rounded-xl shadow-lg p-5 flex items-center space-x-4">
